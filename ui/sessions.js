@@ -1426,6 +1426,9 @@ async function watchDrops() {
 async function openWebSession(name) {
   const key = `web:${name}:${all.find((j) => j.name === name)?.url ?? ""}`;
   if (showOpen(key)) return;
+  // A failed page is a panel with nothing to read back, so a retry takes its place, as
+  // a desktop's does. closeSession, not dropTab: the native view is still there.
+  for (const d of sessions.values()) if (d.key === key && d.dead) closeSession(d.id);
   watchOverlays();
   const id = nextId++;
   const host = document.createElement("div");

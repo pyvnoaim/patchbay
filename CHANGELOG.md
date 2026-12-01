@@ -4,6 +4,10 @@ What changed for someone about to install, in plain sentences, newest first.
 `npm run bump` stamps `## Unreleased` with version and date. The release, the app's
 update pill and the site all read it from here.
 
+## Unreleased
+
+- Opening a device page again after it failed replaces the failed tab instead of adding another beside it.
+
 ## 0.1.92 - 2026-11-27
 
 - Bitwarden fills a device added since patchbay started, and one whose address moves from http to https on the way to its login page.
