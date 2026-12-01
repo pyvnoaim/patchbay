@@ -50,6 +50,12 @@ fn web_url_of(name: &str) -> Result<(String, String), String> {
     if !is_web_url(&url) {
         return Err(NOT_WEB.into());
     }
+    // A colleague's file never went through the sheet.
+    if patchbay::doubled_scheme(&url) {
+        return Err(format!(
+            "\"{url}\" has its scheme twice - edit \"{resolved}\" and save to repair it"
+        ));
+    }
     Ok((resolved, url))
 }
 

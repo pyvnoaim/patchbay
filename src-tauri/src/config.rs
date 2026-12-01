@@ -523,6 +523,9 @@ pub fn save_jack_at(path: &Path, original: Option<String>, j: JackInput) -> Resu
         if !patchbay::is_web_url(u) {
             return Err("a url has to start with http:// or https://".into());
         }
+        if patchbay::doubled_scheme(u) {
+            return Err(format!("\"{u}\" has its scheme twice"));
+        }
     }
     // A forward becomes argv, so it is validated on save as well as on connect.
     for f in &j.forward {

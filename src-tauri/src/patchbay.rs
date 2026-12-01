@@ -946,6 +946,16 @@ pub fn is_web_url(u: &str) -> bool {
     (l.starts_with("http://") || l.starts_with("https://")) && !u.contains(['\n', '\r', '\0'])
 }
 
+/// `https://https://nas:5011/`: a pasted url behind the sheet's scheme button. It
+/// passes `is_web_url` and points at a host named "https", so the tab stays blank
+/// with nothing to say why.
+pub fn doubled_scheme(u: &str) -> bool {
+    let l = u.trim().to_ascii_lowercase();
+    ["http://", "https://"]
+        .iter()
+        .any(|s| l.strip_prefix(s).is_some_and(is_web_url))
+}
+
 /// Exact name wins; otherwise substring match, but only if it's unambiguous.
 pub fn resolve(query: &str, jacks: &Jacks) -> Result<String, String> {
     if jacks.contains_key(query) {
@@ -1716,6 +1726,14 @@ host = "x; id"
         ] {
             assert!(!is_web_url(bad), "{bad:?} should be rejected");
         }
+    }
+
+    #[test]
+    fn a_doubled_scheme_is_caught() {
+        assert!(doubled_scheme("https://https://10.0.0.20:5011/"));
+        assert!(doubled_scheme(" HTTP://https://nas.local"));
+        assert!(!doubled_scheme("https://nas.local/https://x"));
+        assert!(!doubled_scheme("https://httpsnas.local"));
     }
 
     #[test]

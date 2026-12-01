@@ -4,6 +4,10 @@ What changed for someone about to install, in plain sentences, newest first.
 `npm run bump` stamps `## Unreleased` with version and date. The release, the app's
 update pill and the site all read it from here.
 
+## Unreleased
+
+- A full web address pasted into a device's url no longer saves as `https://https://…`, which left its page blank. One saved that way is repaired by opening and saving the device.
+
 ## 0.1.93 - 2026-12-01
 
 - Opening a device page again after it failed replaces the failed tab instead of adding another beside it.

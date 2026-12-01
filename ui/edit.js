@@ -800,8 +800,9 @@ function openJack(j, prefillGroup) {
     el.dataset.inherit = who ? String(j[k]) : "";
   }
   f.os.value = j?.os ?? "";
-  // The scheme is a control, so it cannot be typoed.
-  const m = /^(https?:\/\/)(.*)$/i.exec(j?.url ?? "");
+  // The scheme is a control, so it cannot be typoed. Repeated, so a url saved before
+  // the field took pasted schemes (`https://https://…`) opens repaired.
+  const m = SCHEMED.exec(j?.url ?? "");
   setScheme(m ? m[1].toLowerCase() : "https://");
   f.url.value = m ? m[2] : "";
   f.rdp.value = j?.rdp ?? "";
@@ -2010,6 +2011,8 @@ for (const r of jackForm.querySelectorAll('[name="reach"]')) {
 
 // ── url scheme + folders ───────────────────────────────────────────────────
 let scheme = "https://";
+// Repeated on purpose: the last scheme wins and the rest are dropped.
+const SCHEMED = /^(?:(https?:\/\/))+(.*)$/is;
 function setScheme(next) {
   scheme = next;
   const btn = $("url-scheme");
@@ -2019,6 +2022,14 @@ function setScheme(next) {
 $("url-scheme").addEventListener("click", () =>
   setScheme(scheme === "https://" ? "http://" : "https://"),
 );
+// A pasted full url moves its scheme onto the button. Left in the field it was saved
+// as `https://https://…`, a host named "https" and a tab that never loads.
+jackForm.elements.url.addEventListener("input", (e) => {
+  const m = SCHEMED.exec(e.target.value.trimStart());
+  if (!m) return;
+  setScheme(m[1].toLowerCase());
+  e.target.value = m[2];
+});
 
 // A plain datalist; entered folders are shown underneath as paths.
 function renderFolderSuggestions() {
