@@ -517,36 +517,48 @@ pub fn entry(name: &str, jacks: &Jacks) -> Result<(String, u16), String> {
             None => return Ok(host_port(&h)),
         }
     }
-    Ok((cur.host.clone(), probe_port(cur)))
+    Ok(probe_at(cur))
 }
 
-/// Which port the status dot tests. A device with `ssh = false` has nothing on 22.
-fn probe_port(j: &Jack) -> u16 {
+/// What the status dot tests. A device with `ssh = false` has nothing on 22, and one
+/// reached only by its `url` is wherever the url points: a QuickConnect address next
+/// to a LAN `host` this machine can't see read as offline while its page opened fine.
+fn probe_at(j: &Jack) -> (String, u16) {
     if j.ssh.unwrap_or(true) {
-        return j.port.unwrap_or(22);
+        return (j.host.clone(), j.port.unwrap_or(22));
     }
     if let Some(p) = j.rdp.or(j.vnc).or(j.telnet) {
-        return p;
+        return (j.host.clone(), p);
     }
-    j.url.as_deref().and_then(url_port).unwrap_or(443)
+    j.url
+        .as_deref()
+        .and_then(url_host_port)
+        .unwrap_or_else(|| (j.host.clone(), 443))
 }
 
-/// The port a `url` points at: explicit if it has one, else the scheme's default.
-fn url_port(url: &str) -> Option<u16> {
-    let (scheme, rest) = url.split_once("://")?;
-    let host = rest.split('/').next()?;
+/// The host a `url` points at and its port: explicit if it has one, else the scheme's
+/// default.
+fn url_host_port(url: &str) -> Option<(String, u16)> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let hp = authority.rsplit('@').next()?;
     // An IPv6 literal is bracketed, so only a colon past the bracket can be a port.
-    let after = host.rsplit_once(']').map_or(host, |(_, a)| a);
-    if let Some((_, p)) = after.rsplit_once(':') {
-        if let Ok(p) = p.parse() {
-            return Some(p);
-        }
+    let (host, port) = match hp.rsplit_once(']') {
+        Some((h, after)) => (format!("{h}]"), after.strip_prefix(':')),
+        None => match hp.rsplit_once(':') {
+            Some((h, p)) => (h.to_string(), Some(p)),
+            None => (hp.to_string(), None),
+        },
+    };
+    if host.is_empty() {
+        return None;
     }
-    Some(if scheme.eq_ignore_ascii_case("http") {
-        80
-    } else {
-        443
-    })
+    let port = match port {
+        Some(p) => p.parse().ok()?,
+        None if scheme.eq_ignore_ascii_case("http") => 80,
+        None => 443,
+    };
+    Some((host, port))
 }
 
 pub fn ssh_args(name: &str, jacks: &Jacks) -> Result<Vec<String>, String> {
@@ -689,10 +701,11 @@ pub fn break_steps(name: &str, jacks: &Jacks) -> Result<Vec<Stop>, String> {
             }
         })
         .collect();
+    let (host, port) = probe_at(j);
     stops.push(Stop {
         label: spec(j),
-        host: j.host.clone(),
-        port: probe_port(j),
+        host,
+        port,
         ask: None,
     });
     for k in 1..stops.len() {
@@ -1442,6 +1455,16 @@ forward = ["5432:localhost:5432"]
             [jack.both]
             host = "10.0.0.9"
             rdp = 3389
+
+            [jack.relayed]
+            host = "10.0.0.40"
+            ssh = false
+            url = "https://QuickConnect.to/acme"
+
+            [jack.v6]
+            host = "fd00::5"
+            ssh = false
+            url = "http://user@[fd00::5]:8080/"
             "#,
         )
         .unwrap();
@@ -1453,6 +1476,12 @@ forward = ["5432:localhost:5432"]
         );
         assert_eq!(entry("nas", &j).unwrap().1, 5001);
         assert_eq!(entry("gateway", &j).unwrap().1, 443, "https with no port");
+        assert_eq!(
+            entry("relayed", &j).unwrap(),
+            ("QuickConnect.to".into(), 443),
+            "the url's host, not a LAN address the tab never dials"
+        );
+        assert_eq!(entry("v6", &j).unwrap(), ("[fd00::5]".into(), 8080));
         assert_eq!(
             entry("both", &j).unwrap().1,
             22,
