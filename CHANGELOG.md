@@ -4,7 +4,7 @@ What changed for someone about to install, in plain sentences, newest first.
 `npm run bump` stamps `## Unreleased` with version and date. The release, the app's
 update pill and the site all read it from here.
 
-## Unreleased
+## 0.1.95 - 2026-12-01
 
 - A device opened only by its url (QuickConnect, say) shows online when the url answers, not offline because its LAN address is out of reach.
 
