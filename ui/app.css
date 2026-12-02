@@ -302,13 +302,13 @@ body:not([data-os="macos"]) .tabs {
 .pane[hidden] {
   display: none !important;
 }
-/* Tabs shrink before the strip scrolls, or the active tab's close button goes off the edge. */
+/* Tabs keep their width and a full strip scrolls (swipe, wheel). Shrinking first squashed
+   fifteen tabs to icons with nothing left to scroll; a floor on the label stretched short names. */
 .tab {
   display: flex;
   align-items: center;
   gap: 7px;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   height: var(--h-control);
   padding: 0 10px 0 12px;
   border: 1px solid transparent;

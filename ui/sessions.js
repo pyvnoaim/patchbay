@@ -1645,6 +1645,17 @@ function markTabOverflow() {
   tabsEl.classList.toggle("more-r", room > 1 && tabsEl.scrollLeft < room - 1);
 }
 tabsEl.addEventListener("scroll", markTabOverflow, { passive: true });
+// A trackpad swipes sideways on its own; a mouse wheel only says up/down, which a
+// horizontal strip ignores, and its scrollbar is hidden.
+tabsEl.addEventListener(
+  "wheel",
+  (e) => {
+    if (e.deltaX || !e.deltaY) return;
+    tabsEl.scrollLeft += e.deltaY * [1, 20, 400][e.deltaMode];
+    e.preventDefault();
+  },
+  { passive: false },
+);
 
 // The key on a web tab. A click fills, the way ⌘⇧L does in a browser, so a login in
 // steps is one click per step; the popup closed itself after every fill. Right-click
