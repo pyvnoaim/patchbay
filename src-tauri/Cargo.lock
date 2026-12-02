@@ -4262,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "patchbay-app"
-version = "0.1.95"
+version = "0.1.96"
 dependencies = [
  "arboard",
  "base64 0.22.1",
