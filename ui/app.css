@@ -997,15 +997,14 @@ body.dragging * {
 }
 
 /* ── list ──────────────────────────────────────────────────── */
-/* No ground of its own: the whole window shows macOS vibrancy (--bg elsewhere), so the
-   sidebar and the top bar are one colour; the border-left keeps the seam. */
+/* No ground and no seam of its own: the whole window shows macOS vibrancy (--bg elsewhere),
+   so sidebar and top bar are one surface. The cards draw their own edge, the grip shows on hover. */
 #mid {
   /* Without min-height the column grows past the window and #list never scrolls. */
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--line);
 }
 /* The window's own buttons, right of the tabs: quiet until pointed at or pressed. */
 .chip {
