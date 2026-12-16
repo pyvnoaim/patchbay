@@ -4,7 +4,7 @@ What changed for someone about to install, in plain sentences, newest first.
 `npm run bump` stamps `## Unreleased` with version and date. The release, the app's
 update pill and the site all read it from here.
 
-## Unreleased
+## 0.1.97 - 2026-12-16
 
 - The sidebar and the top bar are one colour again, instead of meeting in two shades.
 
