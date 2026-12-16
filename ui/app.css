@@ -33,9 +33,6 @@
   --card: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.02));
   --card-edge: rgba(255, 255, 255, 0.07);
   --card-lift: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  /* The sidebar's own ground: solid, a step off the panel, so the list reads as one surface
-     rather than whatever window sits behind it. */
-  --side: #1c1c21;
   /* The ground a terminal sits on: a step below the panel, so the text has a well to sit in. */
   --well: rgba(0, 0, 0, 0.22);
   --switch-off: rgba(255, 255, 255, 0.18);
@@ -91,7 +88,6 @@
   --card: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.7));
   --card-edge: rgba(0, 0, 0, 0.08);
   --card-lift: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --side: #ececf0;
   --well: rgba(0, 0, 0, 0.035);
   --switch-off: rgba(0, 0, 0, 0.16);
   --bg: #f4f4f6;
@@ -191,8 +187,8 @@ body[data-os="macos"] {
      then narrowed, it crowds the header into the detail pane - the same collision the
      breakpoint below exists to avoid. Clamped here rather than in the drag, so the
      stored width survives and comes back when there is room for it. */
-  --side: clamp(150px, var(--side-w, 248px), calc(100vw - 700px));
-  grid-template-columns: var(--side) minmax(0, 1fr);
+  --side-col: clamp(150px, var(--side-w, 248px), calc(100vw - 700px));
+  grid-template-columns: var(--side-col) minmax(0, 1fr);
   height: 100%;
 }
 /* The pane beside a session, behind the Details chip, inside #mid under the tab bar.
@@ -673,7 +669,6 @@ body:not([data-os="macos"]) .tabs {
   flex-direction: column;
   min-height: 0;
   position: relative;
-  background: var(--side);
 }
 /* Wider than the line it draws: a 1px target is a 1px target. */
 .grip {
@@ -1002,10 +997,8 @@ body.dragging * {
 }
 
 /* ── list ──────────────────────────────────────────────────── */
-/* Two surfaces: the sidebar's solid ground, and everything right of it on one panel. */
-#mid {
-  background: var(--panel);
-}
+/* No ground of its own: the whole window shows macOS vibrancy (--bg elsewhere), so the
+   sidebar and the top bar are one colour; the border-left keeps the seam. */
 #mid {
   /* Without min-height the column grows past the window and #list never scrolls. */
   display: flex;
