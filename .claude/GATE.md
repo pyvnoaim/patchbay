@@ -1,7 +1,7 @@
 # The push gate for patchbay
 
-When I say **push**, that is not just `git push`. It is the whole procedure, and it is
-the *only* time anything is committed:
+When I say **push**, that is not just `git push`. It is the whole procedure, and
+together with **release** below it is the *only* time anything is committed:
 
 1. **Take everything open.** Uncommitted changes, staged and unstaged, new files, and anything already committed but unpushed. The review covers the lot, not just the last thing worked on.
 2. **Review it all**, in these four passes:
@@ -18,6 +18,6 @@ Findings first, one line each. Don't push a "probably fine".
 
 ## "release"
 
-When I say **release**: run the gate above if anything is unpushed, then `npm run bump` (next patch), commit `release x.y.z` as the last commit and push `main`. There is no tag to push. CI builds macOS, Windows and Linux and publishes, and every installed copy offers the update on its next check. Before bumping, reread `## Unreleased` as one release: merge bullets about the same thing, drop one a later bullet undoes.
+When I say **release**: run the gate above if anything is unpushed, then `npm run bump` (next patch), commit `release x.y.z` as the last commit and push `main`. There is no tag to push. CI builds macOS, Windows and Linux and publishes, and every installed copy downloads the update at its next daily check and installs it on quit, mostly without anyone clicking. There is no calling one back, only a newer version. Before bumping, reread `## Unreleased` as one release: merge bullets about the same thing, drop one a later bullet undoes.
 
-Suggest a release, don't cut one, when `## Unreleased` holds a fix for something the last release broke, or has waited a week.
+Suggest a release, don't cut one, when `## Unreleased` holds a fix for something the last release broke, or has waited a week. A security fix doesn't wait: start its bullet with `Security:`, which makes the update pill say so.

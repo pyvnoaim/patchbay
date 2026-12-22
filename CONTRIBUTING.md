@@ -32,7 +32,7 @@ src-tauri/src/
   clipboard.rs     RDP clipboard (CLIPRDR)
   sound.rs         the desktop's sound, played by the window
   keychain.rs      a remembered RDP or VNC password, in the OS keychain
-  licence.rs       the company licence a shared list needs, checked offline
+  licence.rs       the team licence a shared list needs, checked offline
   hostkeys.rs      host keys the team has seen, beside the shared list
   presence.rs      who has a session on which team device, with no server
   webext.rs        Bitwarden's extension in web tabs (macOS 15.4+)
@@ -56,5 +56,6 @@ written. The full rules and their reasons are in [CLAUDE.md](CLAUDE.md).
 
 `npm run bump 0.1.0`, commit `release 0.1.0`, push `main`. No tag. CI builds macOS,
 Windows and Linux into a draft release, installs each, and publishes once every leg
-passes, which is when installed copies offer the update. The notes are `CHANGELOG.md`'s
+passes. From then on installed copies download it at their next daily check and install it
+on quit, so a published release can't be called back. The notes are `CHANGELOG.md`'s
 `## Unreleased` section, written for someone about to install.

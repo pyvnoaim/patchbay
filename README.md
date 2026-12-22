@@ -109,7 +109,8 @@ before that.
 ## Config
 
 `~/.config/patchbay/patchbay.toml`, `%APPDATA%\patchbay\patchbay.toml` on Windows, or
-`$PATCHBAY_CONFIG`. Created on first run. Settings ▸ Config file opens it in your editor.
+`$PATCHBAY_CONFIG`. Created on first run. Settings ▸ Config file opens it in your editor,
+and the team's list too if you share one.
 
 ```toml
 [defaults]                       # inherited by every jack, the jack wins
@@ -210,7 +211,10 @@ can't share, so there a password-only device can't be browsed.
 - **Find**: ⌘F searches scrollback. Off macOS every window chord is Ctrl+Shift, because
   plain Ctrl belongs to the shell.
 - **Session logs**, off by default, go to `logs/` beside the config.
-- **Updates** download when you say and install on **Restart**.
+- **Updates** are checked daily and download by themselves. They go in when you quit or
+  click **Restart**, never in the middle of your work. On Linux, and wherever installing
+  needs an administrator's password, only **Restart** installs. Settings ▸ Updates turns
+  off the check, the download or both.
 
 ## What it deliberately isn't
 
@@ -225,16 +229,17 @@ can't share, so there a password-only device can't be browsed.
 ## Licence
 
 **Free for you, paid for your team.** Everything is free for one person, at work or
-anywhere, on any number of machines. A team sharing a list will need a company licence:
-**€249 a year, any team size**. Free until it goes on sale. Terms in [LICENSE](LICENSE).
+anywhere, on any number of machines. A team sharing a list will need a team licence:
+**€48 per person a year, never more than €990 per company**, plus VAT. Free until it
+goes on sale, then 30 days to try it. Terms in [LICENSE](LICENSE).
 
-No account, and no outbound request except the update check (and Bitwarden's own, if
+No account, and no outbound request except for updates (and Bitwarden's own, if
 you turn it on).
 
 - **What counts as a team?** A shared list. Your own list on all your machines is one
   person.
-- **What if we stop paying?** The shared list stops opening. Everyone's own devices keep
-  working.
+- **What if we stop paying?** The shared list works for another 30 days, then it can be
+  opened and connected from but not changed. Everyone's own devices keep working.
 - **What about the copy we have now?** 0.1.58 and earlier stay under [PolyForm
   Perimeter](https://polyformproject.org/licenses/perimeter/1.0.1), free for anyone.
 - **Is this open source?** The source is public to read and build, but not OSI open

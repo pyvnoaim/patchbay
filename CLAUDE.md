@@ -29,7 +29,7 @@ map, the commands and the rules that cut across files.
 - `CHANGELOG.md`: the release notes, written only here, for someone about to install.
 - `TODO.md`: next and ideas. A line leaves when it ships (into the changelog) or is decided against. No plan files: the code says what was built.
 - `scripts/`: one-job node scripts via npm, never imported by the app. `dev.mjs` is the single local entry point. `draw.mjs` is the exception: PNG writer and SDF helpers shared by `icon.mjs` and `dmg.mjs`, so neither needs an image dependency. `notes.mjs` is CI's: one version's changelog section.
-- `LICENSE`: free for one person, company licence for a shared list. 0.1.58 and earlier stay [PolyForm Perimeter](https://polyformproject.org/licenses/perimeter/1.0.1). `licence.rs` asks for nothing until `ON_SALE` turns on. `TODO.md` has the steps left.
+- `LICENSE`: free for one person, team licence for a shared list. 0.1.58 and earlier stay [PolyForm Perimeter](https://polyformproject.org/licenses/perimeter/1.0.1). `licence.rs` asks for nothing until `ON_SALE` turns on. `TODO.md` has the steps left.
 
 ## Commands
 
@@ -50,9 +50,9 @@ npm run licence "Acme GmbH" 2027-10-20  # sign a team licence with ~/.tauri/patc
 
 ## "push"
 
-When I say **push**, follow `.claude/GATE.md`: review, commit, push, and the _only_ time
-anything is committed. A push does not release: the changelog collects under
-`## Unreleased` until I say **release** (same file).
+When I say **push**, follow `.claude/GATE.md`: review, commit, push. A push and a
+release are the _only_ times anything is committed. A push does not release: the
+changelog collects under `## Unreleased` until I say **release** (same file).
 
 **Never commit or push unless that message asks for it.** Not after a cleanup, not
 because the work looks finished, the tree is clean or the change is small. Leave the
@@ -72,7 +72,7 @@ Read a neighbouring file before adding one and match it. The rules that aren't o
 **Rust (`src-tauri/src/`)**
 
 - `Result<T, String>` at the command boundary. The string is shown to the user.
-- Platform code is `#[cfg(target_os = ...)]` in `terminal.rs`, never a runtime `if`.
+- Platform code is chosen at compile time (`#[cfg(target_os = ...)]` or `cfg!`), in the module it belongs to, never by a runtime check.
 - Pure logic goes in `patchbay.rs` with a test there. `commands/` stays thin. A helper with its own test may sit beside its command.
 - `npm run check` must pass. Format with `npm run fmt`, not by hand.
 
@@ -81,10 +81,10 @@ Read a neighbouring file before adding one and match it. The rules that aren't o
 - No `import`. Classic scripts. `withGlobalTauri` is on: `window.__TAURI__.core.invoke`.
 - CSP is `script-src 'self'`: no inline `<script>`, no CDN. Styles go in `app.css`.
 - Everything interpolated into `innerHTML` goes through `esc()`, no exceptions: a jack name comes from a file a colleague may have written.
-- Colours only from `:root` custom properties, each with a value in `:root[data-theme="light"]`. No hex outside `:root`.
-- Corners and heights only from the `:root` scale: `--r-sm`/`--r-md`/`--r-lg`/`--r-xl`/`--r-pill` (key hint, control, surface, floating sheet, pill) and `--h-control` for every toolbar button, tab and field. Shapes under 4px and round dots keep their own.
+- Forms and Settings sit on the opaque `--sheet`, floating pills and menus on the see-through `--panel`. Colours only from `:root` custom properties, each with a value in `:root[data-theme="light"]`. No hex outside `:root`.
+- Corners and heights only from the `:root` scale: `--r-sm`/`--r-md`/`--r-lg`/`--r-xl`/`--r-pill` (key hint, control, surface, floating sheet, pill) and `--h-control` for every toolbar button, tab and field. Shapes under 4px and round dots keep their own. Everything that floats (`.pill`, `#dock`, `#find`, `#ctx`) is `--r-lg`, padded 6px, with `--r-sm` buttons, so the corners are concentric.
 - Icons are Lucide via `icon("name")`: add to `USED` in `scripts/icons.mjs`, `npm run icons`. No pasted SVG, no `lucide-react`.
-- A jack's `os` renders through `osIcon()` (brand mark, else Lucide fallback, else `server`). Maps in `scripts/brands.mjs`, then `npm run brands`. Brand colours go through `readable()`: nine of 29 fail contrast on one theme.
+- A jack's `os` renders through `osIcon()` (brand mark, else Lucide fallback, else `server`). Maps in `scripts/brands.mjs`, then `npm run brands`. A mark that is the company's name written out (Synology, QNAP, NETGEAR) is a smudge at 16px: give it a Lucide fallback and its colour. Brand colours go through `readable()`: most fail 3:1 on one theme. Dark is measured against the vibrancy, not `--bg`.
 - Never fetch device favicons: needs TLS (self-signed everywhere), half sit behind a bastion, and opening the window would hit every host.
 - One render path: mutate state, call `render()`. No targeted DOM patching.
 - Errors outside a form go through `alertish()` (a pill).
@@ -92,11 +92,11 @@ Read a neighbouring file before adding one and match it. The rules that aren't o
   - `OVERLAYS()` in `core.js` (feeds `modalOpen()` and the web-tab shrink observer). Missing: the webview paints over it. The context menu was missed once.
   - the `#sheetwrap, #askwrap, #importwrap` rule in `app.css`. Missing: no `position: fixed`, it stretches the layout.
   - the modal guard in `boot.js`. Missing: Escape doesn't close it and global chords fire (⌘N opens the jack sheet on top).
-- **A live session owns the keyboard.** Global `keydown` returns early when `activeId !== null`. Only window chords (⌘K, ⌘N, ⌘D, ⌘W, ⌘[/]) are intercepted, and each new one is a key the shell loses. More in `sessions.js`'s header.
+- **A live session owns the keyboard.** Global `keydown` returns early when `activeId !== null`. Only the window chords in `boot.js` and the terminal's own in `termKey()` (`sessions.js`) are intercepted, and each new one is a key the shell loses. More in `sessions.js`'s header.
 - Shortcut labels from `chord("k")`, matching via `chorded(e)`/`chordKey(e)`. Never a literal `⌘` or `e.metaKey || e.ctrlKey` (that made Ctrl+W in a shell a close prompt).
 - The default `contextmenu` (Reload/Inspect) is suppressed. New actions go in our `contextmenu` handler _and_ a visible button.
 - `localStorage` holds habits only (theme, tabs to reopen, open folders, recency), never list data.
-- **Anything spawned detached is killed on exit.** A pty dies with its master fd, `ssh -N -L` doesn't: `RunEvent::Exit` calls `close_all()`, or tunnels keep their ports.
+- **Anything spawned detached is killed on exit.** A pty dies with its master fd, `ssh -N -L` doesn't, so tunnels keep their ports. `app::shut()` closes them, from `RunEvent::Exit` and from the updater's `on_before_exit`: on Windows installing an update is a `process::exit` that skips the first. Anything new to clean up goes in `shut()`.
 - A web tab is a child webview: an OS view above the page, ignoring our CSS, sized exactly over its host div or to nothing.
 - **Core APIs need a capability. Our commands don't.** `#[tauri::command]`s in `generate_handler!` work without permission, but `listen`, `emit`, clipboard, path are denied unless `src-tauri/capabilities/*.json` grants them. Without it `invoke("jacks")` works and sessions sit mute. A `window.__TAURI__` call rejecting for no reason: check the capability first.
 - **`connect-src ipc: http://ipc.localhost` is load-bearing.** Without it WebKit blocks Tauri's IPC `fetch` and Tauri silently falls back to `postMessage`: binary channel messages arrive as JSON number arrays, an RDP frame 150 ms instead of 9. A frame reaching `chan.onmessage` as anything but `ArrayBuffer` means check the CSP.
@@ -128,6 +128,8 @@ Read a neighbouring file before adding one and match it. The rules that aren't o
 - **Releasing is a commit**, only when I say **release**: `npm run bump`, commit `release x.y.z`, push `main`. CI's part is in `.github/workflows/ci.yml`'s header.
 - Release notes are the `CHANGELOG.md` section. Release body, `latest.json`, update pill and site all read it.
 - **The update signing key is irreplaceable.** Private half `~/.tauri/patchbay.key` (CI: `TAURI_SIGNING_PRIVATE_KEY`), public half in `plugins.updater.pubkey` of every build. Lose it and no installed copy can update again. The endpoint is the release's `latest.json`. Without one `update_check` fails silently.
+- **An update is downloaded and held, never installed when the download ends.** It goes in on quit, or on Restart after the window has named what closes. On Windows installing _is_ exiting. More in `commands/app.rs`'s header.
+- A changelog bullet starting `Security:` makes the update pill urgent. `urgent()` in `commands/app.rs` reads it, so the spelling is load-bearing.
 
 ## Scope
 
