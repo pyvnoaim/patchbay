@@ -939,29 +939,190 @@
                   </div>
                   <!-- Filled and played by script.js when the tab is clicked. -->
                   <div class="w-term" id="w-term" hidden><pre></pre></div>
-                  <div class="w-desk" id="w-desk" hidden>
+                  <div class="w-desk" id="w-desk" hidden aria-hidden="true">
+                    <div class="dk-icon">
+                      <svg viewBox="0 0 32 32">
+                        <path fill="#dfeaf3" fill-opacity=".9" d="M6 8h20l-2.6 21H8.600z" />
+                        <path fill="#fff" d="M5 6.500h22V9H5z" />
+                        <path
+                          fill="none"
+                          stroke="#2b88d8"
+                          stroke-width="1.800"
+                          d="m12.500 21 3.500-6 3.500 6zM16 24h-4"
+                        /></svg
+                      >Recycle Bin
+                    </div>
                     <div class="dk-win">
-                      <div class="dk-title">Server Manager<span>&#8211; &#9633; &#215;</span></div>
+                      <div class="dk-title">
+                        <svg viewBox="0 0 16 16">
+                          <path fill="#5a6b7b" d="M2 1h8v14H2z" />
+                          <path fill="#cfd8e0" d="M3.5 3h5v1.4h-5zM3.5 5.6h5V7h-5z" />
+                          <path fill="#0078d4" d="M8 8h7v6H8z" />
+                          <path fill="#fff" d="M9 9.4h5v3.2H9z" /></svg
+                        >Server Manager<span class="dk-ctl"
+                          ><svg viewBox="0 0 10 10" fill="none" stroke="currentColor">
+                            <path d="M0 5.500h10" /></svg
+                          ><svg viewBox="0 0 10 10" fill="none" stroke="currentColor">
+                            <path d="M.5.5h9v9h-9z" /></svg
+                          ><svg viewBox="0 0 10 10" fill="none" stroke="currentColor">
+                            <path d="m.5.5 9 9m0-9-9 9" /></svg
+                        ></span>
+                      </div>
+                      <div class="dk-head">
+                        <span class="dk-nav"
+                          ><svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                          >
+                            <path d="M13 8H3.500M7.500 4l-4 4 4 4" /></svg></span
+                        ><span class="dk-nav"
+                          ><svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                          >
+                            <path d="M3 8h9.500M8.500 4l4 4-4 4" /></svg></span
+                        ><b>Server Manager <i>&#9656;</i> Dashboard</b
+                        ><span class="dk-menu"
+                          ><svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                          >
+                            <path d="M13 8a5 5 0 1 1-1.500-3.600M13 2v3h-3" /></svg
+                          ><svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                          >
+                            <path d="M4 15V2h8l-2 3 2 3H4" /></svg
+                          ><u>M</u>anage <u>T</u>ools <u>V</u>iew <u>H</u>elp</span
+                        >
+                      </div>
                       <div class="dk-body">
                         <div class="dk-side">
                           <span class="on">Dashboard</span><span>Local Server</span
-                          ><span>All Servers</span><span>AD DS</span><span>DNS</span>
+                          ><span>All Servers</span><span>AD DS</span><span>DNS</span
+                          ><span>File and Storage Services<i>&#9656;</i></span>
                         </div>
                         <div class="dk-main">
-                          <b>Welcome to Server Manager</b>
+                          <h5>Welcome to Server Manager</h5>
+                          <div class="dk-start">
+                            <div class="dk-quick">
+                              <span class="on">Quick start</span><span>What's new</span
+                              ><span>Learn more</span>
+                            </div>
+                            <ol>
+                              <li>Configure this local server</li>
+                              <li>Add roles and features</li>
+                              <li>Add other servers to manage</li>
+                              <li>Create a server group</li>
+                            </ol>
+                          </div>
+                          <h5>Roles and server groups</h5>
+                          <p>
+                            Roles: 3 &nbsp;|&nbsp; Server groups: 1 &nbsp;|&nbsp; Servers total: 1
+                          </p>
                           <div class="dk-tiles">
-                            <span><i></i>AD DS<small>1 server, all running</small></span>
-                            <span><i></i>DNS<small>1 server, all running</small></span>
-                            <span
-                              ><i class="warn"></i>File and Storage<small
-                                >1 update waiting</small
-                              ></span
-                            >
+                            <div class="dk-tile">
+                              <h6><i></i>AD DS<span>1</span></h6>
+                              <ul>
+                                <li>Manageability</li>
+                                <li>Events</li>
+                                <li>Services</li>
+                                <li>Performance</li>
+                                <li>BPA results</li>
+                              </ul>
+                            </div>
+                            <div class="dk-tile">
+                              <h6><i></i>DNS<span>1</span></h6>
+                              <ul>
+                                <li>Manageability</li>
+                                <li>Events</li>
+                                <li>Services</li>
+                                <li>Performance</li>
+                                <li>BPA results</li>
+                              </ul>
+                            </div>
+                            <div class="dk-tile">
+                              <h6><i></i>File and Storage<span>1</span></h6>
+                              <ul>
+                                <li>Manageability</li>
+                                <li>Events</li>
+                                <li>Services</li>
+                                <li>Performance</li>
+                                <li>BPA results</li>
+                              </ul>
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                    <div class="dk-bar"><i></i><span>09:14</span></div>
+                    <div class="dk-bar">
+                      <span class="dk-app start"
+                        ><svg viewBox="0 0 24 24" fill="currentColor">
+                          <path
+                            d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"
+                          /></svg></span
+                      ><span class="dk-app"
+                        ><svg
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.6"
+                        >
+                          <circle cx="7" cy="7" r="4.500" />
+                          <path d="m10.500 10.500 4 4" /></svg></span
+                      ><span class="dk-app"
+                        ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor">
+                          <path d="M2.500 4.500h8v7h-8zM13.500 4v3M13.500 9v3" /></svg></span
+                      ><span class="dk-app"
+                        ><svg viewBox="0 0 16 16">
+                          <path fill="#e8a33d" d="M1 3h5l1.500 1.500H15V13H1z" />
+                          <path fill="#ffd977" d="M1 6h14v7.500H1z" /></svg></span
+                      ><span class="dk-app"
+                        ><svg viewBox="0 0 16 16">
+                          <path
+                            fill="#012456"
+                            stroke="#8aa4c8"
+                            stroke-width=".6"
+                            d="M1 2.500h14v11H1z"
+                          />
+                          <path
+                            fill="none"
+                            stroke="#fff"
+                            stroke-width="1.300"
+                            d="m3.500 5.500 2.500 2.500-2.500 2.500M8 10.500h4"
+                          /></svg></span
+                      ><span class="dk-app on"
+                        ><svg viewBox="0 0 16 16">
+                          <path fill="#5a6b7b" d="M2 1h8v14H2z" />
+                          <path fill="#cfd8e0" d="M3.5 3h5v1.4h-5zM3.5 5.6h5V7h-5z" />
+                          <path fill="#0078d4" d="M8 8h7v6H8z" />
+                          <path fill="#fff" d="M9 9.4h5v3.2H9z" /></svg
+                      ></span>
+                      <span class="dk-tray"
+                        ><svg
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.6"
+                        >
+                          <path d="m4 10 4-4 4 4" /></svg
+                        ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor">
+                          <path d="M2.500 3.500h11v7h-11zM8 10.500V13M5 13.500h6" /></svg
+                        ><svg viewBox="0 0 16 16" fill="none" stroke="currentColor">
+                          <path
+                            d="M2 6.500h2.500L8 3.500v9L4.500 9.500H2zM10.500 6a3 3 0 0 1 0 4M12.500 4a6 6 0 0 1 0 8"
+                          /></svg
+                        ><span>ENG</span><span class="dk-time">09:14<br />22/12/2026</span></span
+                      >
+                    </div>
                   </div>
                   <div class="w-dock" id="w-dock" hidden></div>
                 </div>
