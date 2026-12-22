@@ -1,7 +1,7 @@
 //! The team licence: a signed file beside the shared list, checked on this machine and
 //! nowhere else.
 //!
-//! patchbay is free for one person. A team on a shared list needs a company licence,
+//! patchbay is free for one person. A team on a shared list needs a team licence,
 //! and the shared list opens while one runs. Your own devices always open: the licence
 //! is about the list a company shares, never about one person's work. Verification is
 //! offline on purpose - an activation check would be a second outbound request, and
@@ -38,7 +38,7 @@ const MARK: &str = "\n--\n";
 /// A licence is a few hundred bytes, and the file is on a share anyone can write.
 const MAX: u64 = 4096;
 
-/// Beside the shared list, like the team's host keys: a company licence covers the
+/// Beside the shared list, like the team's host keys: a team licence covers the
 /// team, so one paste is everyone's, and a list that moves takes its licence along.
 pub fn path(list: &Path) -> PathBuf {
     list.with_file_name("patchbay_licence")
@@ -129,7 +129,7 @@ pub fn refusal(s: &Status) -> String {
             "{company}'s licence ended on {}, so the team's list is closed: Settings ▸ Licence",
             day(*until)
         ),
-        _ => "the team's list needs a company licence: Settings ▸ Licence".into(),
+        _ => "the team's list needs a team licence: Settings ▸ Licence".into(),
     }
 }
 
