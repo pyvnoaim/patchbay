@@ -17,8 +17,6 @@ const BRANDS = {
   freebsd: "Freebsd",
   macos: "Apple",
   raspberrypi: "Raspberrypi",
-  synology: "Synology",
-  qnap: "Qnap",
   unraid: "Unraid",
   truenas: "Truenas",
   proxmox: "Proxmox",
@@ -29,7 +27,6 @@ const BRANDS = {
   opnsense: "Opnsense",
   mikrotik: "Mikrotik",
   ubiquiti: "Ubiquiti",
-  netgear: "Netgear",
   fritz: "Fritz",
   homeassistant: "Homeassistant",
   nextcloud: "Nextcloud",
@@ -49,6 +46,10 @@ const FALLBACKS = {
   router: "router",
   switch: "network",
   nas: "hard-drive",
+  // These three marks are the company's name written out: a smudge at 16px.
+  synology: "hard-drive",
+  qnap: "hard-drive",
+  netgear: "router",
   vm: "box",
   container: "container",
   printer: "printer",
@@ -60,7 +61,12 @@ const FALLBACKS = {
 };
 
 // simple-icons carries each brand's official colour; [colors] can override it.
-const CUSTOM_COLORS = { windows: "#0078D4" };
+const CUSTOM_COLORS = {
+  windows: "#0078D4",
+  synology: `#${si.siSynology.hex}`,
+  qnap: `#${si.siQnap.hex}`,
+  netgear: `#${si.siNetgear.hex}`,
+};
 // simple-icons calls it "FRITZ!", which nobody types for the box.
 const CUSTOM_LABELS = { windows: "Windows", macos: "macOS", fritz: "FRITZ!Box" };
 // Generic kinds aren't brands, so their casing is ours to pick.
@@ -68,6 +74,9 @@ const FALLBACK_LABELS = {
   router: "Router",
   switch: "Switch",
   nas: "NAS",
+  synology: "Synology",
+  qnap: "QNAP",
+  netgear: "NETGEAR",
   vm: "VM",
   container: "Container",
   printer: "Printer",
