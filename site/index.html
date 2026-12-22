@@ -21,12 +21,6 @@
     <link rel="canonical" href="https://patchbay.page/" />
     <meta name="theme-color" content="#0c0d11" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap"
-    />
     <link rel="stylesheet" href="style.css" />
     <script src="theme.js"></script>
   </head>
@@ -158,13 +152,7 @@
       <canvas id="crt" aria-hidden="true"></canvas>
       <div class="wrap">
         <h1>Every server,<br />one tab away.</h1>
-        <p class="lede">
-          <span class="line">One TOML file and the window that opens it.</span>
-          <span class="line"
-            >Hosts and jump chains go on the <span class="keep">team drive</span>.</span
-          >
-          <span class="line">Credentials stay in your <span class="keep">ssh agent</span>.</span>
-        </p>
+        <p class="lede">One list your team shares, <span class="keep">no passwords in it.</span></p>
         <div class="cta">
           <a class="btn solid" href="https://github.com/pyvnoaim/patchbay/releases">
             <svg
@@ -240,9 +228,7 @@
                     ><span>Go to device…</span><kbd>&#8984;K</kbd>
                   </div>
                   <div class="w-list">
-                    <div class="w-vault">
-                      <span class="vn">Mine</span><span class="vs">Only on this machine</span>
-                    </div>
+                    <div class="w-vault"><span class="vn">Mine</span><span class="n">2</span></div>
                     <div class="w-jack" style="--d: 0">
                       <span class="w-dot down"></span
                       ><span class="w-os" style="color: var(--b-raspberrypi)"
@@ -262,8 +248,8 @@
                       ><span class="w-name">staging-web</span>
                     </div>
                     <div class="w-vault">
-                      <span class="vn">Team</span
-                      ><span class="vs"><i class="w-dot up"></i>/Volumes/team</span>
+                      <span class="vn">Team</span><span class="vs">&middot; team</span
+                      ><span class="n">10</span>
                     </div>
                     <div class="w-grp" style="--d: 0">
                       <span class="tw open"
@@ -407,10 +393,20 @@
                     <div class="w-jack" style="--d: 1">
                       <span class="w-dot down"></span
                       ><span class="w-os" style="color: var(--b-synology)"
-                        ><svg viewBox="0 0 24 24" fill="currentColor">
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M10 16h.01" />
                           <path
-                            d="M13.44 8.927l-.889.37.056.117a.623.623 0 0 1 .212-.054c.05 0 .093.017.126.046.033.028.058.081.072.16.015.08.022.29.022.634v2.736c0 .189-.013.316-.042.381a.295.295 0 0 1-.118.142c-.053.031-.147.045-.286.045v.12h1.481v-.12c-.154 0-.261-.017-.32-.048a.29.29 0 0 1-.126-.142c-.026-.06-.04-.187-.04-.378V8.927zm-11.722.34c-.33 0-.608.05-.84.147-.233.1-.411.246-.534.436a1.083 1.083 0 0 0-.185.612c0 .338.131.627.393.864.184.167.507.309.968.422.358.091.587.153.688.191a.7.7 0 0 1 .31.183c.058.07.088.158.088.259 0 .155-.07.291-.21.41-.142.116-.35.176-.628.176-.262 0-.47-.066-.625-.197-.154-.132-.255-.339-.307-.619L0 12.23c.056.48.228.845.517 1.096.289.252.704.378 1.244.378.371 0 .68-.054.93-.156a1.263 1.263 0 0 0 .781-1.169 1.29 1.29 0 0 0-.171-.684 1.203 1.203 0 0 0-.472-.437c-.2-.107-.508-.21-.927-.31-.418-.098-.683-.193-.79-.286a.326.326 0 0 1 .009-.524c.14-.105.336-.156.586-.156.24 0 .422.049.542.145.122.097.199.256.237.471l.864-.028c-.013-.395-.154-.71-.425-.949-.271-.235-.674-.353-1.208-.353zm21.808.33a.475.475 0 1 0-.002.95.475.475 0 0 0 .002-.95zm0 .072a.4.4 0 0 1 .401.403c0 .116-.05.22-.128.294l-.086-.135a.396.396 0 0 0-.065-.078.212.212 0 0 0-.048-.03.2.2 0 0 0 .127-.057.144.144 0 0 0 .043-.109.178.178 0 0 0-.025-.091.125.125 0 0 0-.067-.055.309.309 0 0 0-.123-.02h-.266v.606h.08v-.268h.091c.02 0 .036.001.045.003.013.004.025.007.036.014.013.01.024.023.04.043.015.019.035.049.059.083l.08.125h.043a.396.396 0 0 1-.237.08.405.405 0 0 1-.404-.405c0-.224.18-.403.404-.403zm-.157.191h.191c.044 0 .077.01.097.027a.089.089 0 0 1 .03.07.09.09 0 0 1-.016.055.076.076 0 0 1-.047.035.196.196 0 0 1-.085.013h-.17zm-15.037.6c-.41 0-.752.17-1.023.514v-.455h-.754v3.105h.814v-1.401c0-.348.022-.583.063-.713a.583.583 0 0 1 .234-.306.666.666 0 0 1 .385-.118c.11 0 .208.028.287.082.08.054.135.13.17.229.037.099.054.314.054.646v1.581h.816V11.7a2.54 2.54 0 0 0-.046-.55.925.925 0 0 0-.16-.343.83.83 0 0 0-.341-.25 1.285 1.285 0 0 0-.499-.097zm2.65 0a1.7 1.7 0 0 0-.826.2 1.39 1.39 0 0 0-.571.586 1.684 1.684 0 0 0-.202.793c0 .356.068.657.202.904.134.25.33.438.588.566.259.129.53.194.814.194.46 0 .841-.156 1.144-.463.303-.31.455-.698.455-1.167 0-.465-.15-.85-.451-1.156-.3-.305-.683-.457-1.154-.457zm7.315.05c-.351 0-.64.108-.865.323a1.02 1.02 0 0 0-.336.77c0 .194.05.371.147.534.1.162.24.285.423.379-.223.187-.366.335-.429.44a.55.55 0 0 0-.092.271c0 .068.024.13.071.184.046.056.127.116.24.187a9.626 9.626 0 0 0-.329.355c-.113.145-.19.253-.226.336a.41.41 0 0 0-.034.157c0 .12.081.232.246.343.291.19.649.284 1.071.284.55 0 .996-.16 1.337-.477.232-.216.35-.45.35-.694a.613.613 0 0 0-.183-.45.838.838 0 0 0-.49-.227 8.478 8.478 0 0 0-.878-.053 4.257 4.257 0 0 1-.46-.027c-.105-.015-.177-.04-.212-.075-.038-.037-.056-.072-.056-.112a.37.37 0 0 1 .05-.159.868.868 0 0 1 .186-.221c.156.049.309.07.459.07.36 0 .648-.1.864-.301a.956.956 0 0 0 .323-.722c0-.247-.062-.45-.187-.61h.394c.097 0 .15-.002.167-.01a.056.056 0 0 0 .035-.025.289.289 0 0 0 .018-.12.214.214 0 0 0-.02-.105.083.083 0 0 0-.033-.028.83.83 0 0 0-.166-.008h-.639a1.307 1.307 0 0 0-.746-.21zm-2.752 0c-.252 0-.49.065-.714.194a1.437 1.437 0 0 0-.546.61 1.816 1.816 0 0 0-.205.825c0 .381.114.724.34 1.03a1.29 1.29 0 0 0 1.09.543c.28 0 .532-.07.76-.211.23-.14.409-.35.54-.627.13-.276.194-.55.194-.821 0-.385-.118-.725-.354-1.022a1.344 1.344 0 0 0-1.105-.522zm-12.182.009l1.174 3.113a1.193 1.193 0 0 1-.21.431c-.09.112-.23.167-.419.167-.102 0-.218-.013-.344-.04l.067.645c.152.033.307.052.464.052.155 0 .294-.019.418-.052a1.04 1.04 0 0 0 .31-.138.862.862 0 0 0 .224-.234 2.2 2.2 0 0 0 .205-.414l.199-.545 1.085-2.985h-.844l-.722 2.204-.74-2.204zm16.631.078v.122a.84.84 0 0 1 .245.091c.035.029.08.08.136.157.072.102.125.186.158.255l1.088 2.275-.213.526c-.079.194-.158.326-.236.393-.08.068-.15.104-.217.104a.878.878 0 0 1-.167-.05.924.924 0 0 0-.3-.07c-.105 0-.19.025-.25.084a.286.286 0 0 0-.092.22c0 .098.042.183.126.257a.457.457 0 0 0 .322.112c.18 0 .366-.072.56-.223.193-.15.35-.37.469-.664l1.226-3.014a1.6 1.6 0 0 1 .113-.254.55.55 0 0 1 .145-.146.473.473 0 0 1 .188-.053v-.122h-.978v.122c.093 0 .16.008.197.023a.172.172 0 0 1 .083.057.146.146 0 0 1 .023.087c0 .091-.019.18-.056.271l-.675 1.671-.737-1.53c-.074-.15-.11-.268-.11-.356a.21.21 0 0 1 .074-.16.346.346 0 0 1 .224-.063h.068v-.122zm-1.753.08c.175 0 .316.074.43.217.15.196.224.466.224.815 0 .265-.053.46-.16.584a.516.516 0 0 1-.41.188.528.528 0 0 1-.43-.216c-.149-.19-.223-.458-.223-.802 0-.268.054-.461.163-.59a.515.515 0 0 1 .406-.197zm-2.798.054c.242 0 .44.102.598.312.23.308.346.727.346 1.263 0 .429-.07.73-.209.905a.646.646 0 0 1-.528.264c-.286 0-.516-.161-.691-.477-.174-.32-.263-.695-.263-1.135 0-.272.037-.493.11-.669a.731.731 0 0 1 .285-.361.667.667 0 0 1 .352-.102zm-4.463.395c.216 0 .396.084.543.247.144.162.216.397.216.703 0 .311-.072.55-.216.712a.695.695 0 0 1-.543.248.695.695 0 0 1-.542-.248c-.147-.161-.22-.398-.22-.708 0-.308.073-.545.22-.707a.704.704 0 0 1 .542-.247zm6.66 2.498c.265.036.647.065 1.142.08.34.007.566.034.68.083.113.048.17.13.17.241 0 .157-.094.304-.282.442-.19.138-.48.208-.874.208-.414 0-.732-.07-.951-.204-.128-.078-.19-.168-.19-.277 0-.078.024-.169.076-.26a1.51 1.51 0 0 1 .228-.313z"
-                          /></svg></span
+                            d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+                          />
+                          <path d="M21.946 12.013H2.054" />
+                          <path d="M6 16h.01" /></svg></span
                       ><span class="w-name">nas</span
                       ><span class="w-web"
                         ><svg
@@ -536,8 +532,7 @@
                         stroke-linejoin="round"
                       >
                         <path d="M5 12h14" />
-                        <path d="M12 5v14" /></svg
-                      >New device</span
+                        <path d="M12 5v14" /></svg></span
                     ><span
                       ><svg
                         class="w-i"
@@ -574,10 +569,10 @@
                         stroke-linecap="round"
                         stroke-linejoin="round"
                       >
-                        <path d="M20 7h-9" />
-                        <path d="M14 17H5" />
-                        <circle cx="17" cy="17" r="3" />
-                        <circle cx="7" cy="7" r="3" /></svg
+                        <path
+                          d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+                        />
+                        <circle cx="12" cy="12" r="3" /></svg
                     ></span>
                   </div>
                 </div>
@@ -640,13 +635,11 @@
                         stroke-linecap="round"
                         stroke-linejoin="round"
                       >
-                        <path d="m10.586 5.414-5.172 5.172" />
-                        <path d="m18.586 13.414-5.172 5.172" />
-                        <path d="M6 12h12" />
-                        <circle cx="12" cy="20" r="2" />
-                        <circle cx="12" cy="4" r="2" />
-                        <circle cx="20" cy="12" r="2" />
-                        <circle cx="4" cy="12" r="2" /></svg
+                        <circle cx="18" cy="5" r="3" />
+                        <circle cx="6" cy="12" r="3" />
+                        <circle cx="18" cy="19" r="3" />
+                        <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+                        <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" /></svg
                       >Map
                     </div>
                   </div>
@@ -679,6 +672,21 @@
                         <div class="w-ddesc" id="w-ddesc">primary, replicas behind it</div>
                       </div>
                       <div class="w-acts">
+                        <div class="w-btn primary">
+                          <svg
+                            class=""
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="m7 11 2-2-2-2" />
+                            <path d="M11 13h4" />
+                            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg
+                          >Connect<kbd>&#9166;</kbd>
+                        </div>
                         <div class="w-btn ghost">
                           <svg
                             class=""
@@ -714,21 +722,6 @@
                       </div>
                     </div>
                     <div class="w-go">
-                      <div class="w-btn primary">
-                        <svg
-                          class=""
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="m7 11 2-2-2-2" />
-                          <path d="M11 13h4" />
-                          <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg
-                        >Connect<kbd>&#9166;</kbd>
-                      </div>
                       <div class="w-btn">
                         <svg
                           class=""
@@ -790,6 +783,10 @@
                           <div class="w-row">
                             <dt>in</dt>
                             <dd>prod / eu</dd>
+                          </div>
+                          <div class="w-row">
+                            <dt>visible to</dt>
+                            <dd>everyone on the list</dd>
                           </div>
                         </dl>
                       </div>
@@ -982,15 +979,10 @@
     <section class="band" id="config">
       <div class="wrap">
         <div class="body">
-          <h2>A file in, an argv out.</h2>
+          <h2>You write a list. It runs plain ssh.</h2>
           <p class="lede">
-            <span class="line"
-              >Hand-edit it, commit it, diff it. You see the ssh command before it runs.</span
-            >
-            <span class="line"
-              >Comments survive every save, the old file stays as
-              <span class="tt">patchbay.toml.bak</span>.</span
-            >
+            <span class="line">One text file you can read, edit and keep in git.</span>
+            <span class="line">You always see the command before it runs.</span>
           </p>
         </div>
         <div class="full">
@@ -1017,9 +1009,10 @@
             <div>
               <div class="hd">
                 <h3>What runs</h3>
-                <span class="where">live &middot; edit any value on the left</span>
+                <span class="where">change a value, it follows</span>
               </div>
               <p class="code argv" id="argv"></p>
+              <dl class="why" id="why"></dl>
             </div>
           </div>
         </div>
@@ -1032,63 +1025,82 @@
           <h2>Bring what you already have.</h2>
           <p class="lede">
             <span class="line"
-              >Point it at a Royal TS document or your <span class="keep">ssh config</span>.</span
+              >Import from Royal TS or your <span class="keep">ssh config</span>.</span
             >
-            <span class="line">Nothing is written until you tick it.</span>
+            <span class="line">You pick what comes along.</span>
           </p>
         </div>
 
         <div class="full">
           <div class="patch">
-            <div class="file">
-              <div class="fname">acme.rtsz</div>
-              <div class="ln"><b>&lt;RoyalFolder&gt;</b></div>
-              <div class="ln pin" data-pin="folder" style="--in: 1">
-                <b>&lt;Name&gt;</b>Acme GmbH<b>&lt;/Name&gt;</b>
+            <div class="file from">
+              <div class="fname">
+                <span class="ftile"
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="20" height="14" x="2" y="3" rx="2" />
+                    <line x1="8" x2="16" y1="21" y2="21" />
+                    <line x1="12" x2="12" y1="17" y2="21" /></svg
+                ></span>
+                <div><b>DC1</b><small>Royal TS, acme.rtsz</small></div>
               </div>
-              <div class="ln"><b>&lt;/RoyalFolder&gt;</b></div>
-              <div class="ln gap"><b>&lt;RoyalRDSConnection&gt;</b></div>
-              <div class="ln pin" data-pin="name" style="--in: 1">
-                <b>&lt;Name&gt;</b>DC1<b>&lt;/Name&gt;</b>
+              <div class="ln pin" data-pin="uri">
+                <span class="k">Address</span><span class="v">10.0.0.50</span>
               </div>
-              <div class="ln pin" data-pin="uri" style="--in: 1">
-                <b>&lt;URI&gt;</b>10.0.0.50<b>&lt;/URI&gt;</b>
+              <div class="ln pin" data-pin="user">
+                <span class="k">User</span><span class="v">administrator</span>
               </div>
-              <div class="ln pin" data-pin="port" style="--in: 1">
-                <b>&lt;RDPPort&gt;</b>3389<b>&lt;/RDPPort&gt;</b>
+              <div class="ln pin" data-pin="port">
+                <span class="k">RDP port</span><span class="v">3389</span>
               </div>
-              <div class="ln pin" data-pin="user" style="--in: 1">
-                <b>&lt;CredentialUsername&gt;</b>administrator<b>&lt;/&gt;</b>
+              <div class="ln pin" data-pin="folder">
+                <span class="k">Folder</span><span class="v">Acme GmbH</span>
               </div>
-              <div class="ln pin dead" data-pin="pass" style="--in: 1">
-                <b>&lt;CredentialPassword&gt;</b>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;<b
-                  >&lt;/&gt;</b
-                >
+              <div class="ln pin dead" data-pin="pass">
+                <span class="k">Password</span
+                ><span class="v">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>
               </div>
-              <div class="ln"><b>&lt;/RoyalRDSConnection&gt;</b></div>
             </div>
 
             <!-- Drawn by script.js from measured positions; empty and harmless without it. -->
             <svg class="cables" aria-hidden="true"></svg>
 
-            <div class="file">
-              <div class="fname">patchbay.toml</div>
-              <div class="ln pin" data-pin="jack"><span class="c-tbl">[jack.DC1]</span></div>
+            <div class="file to">
+              <div class="fname">
+                <span class="ftile" style="color: var(--b-windows)"
+                  ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path
+                      d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"
+                    /></svg
+                ></span>
+                <div><b>DC1</b><small>patchbay</small></div>
+                <span class="fgo" aria-hidden="true">Connect</span>
+              </div>
               <div class="ln pin" data-pin="host">
-                <span class="k">host</span>= <span class="c-str">"10.0.0.50"</span>
+                <span class="k">Host</span><span class="v">10.0.0.50</span>
               </div>
               <div class="ln pin" data-pin="who">
-                <span class="k">user</span>= <span class="c-str">"administrator"</span>
+                <span class="k">User</span><span class="v">administrator</span>
               </div>
               <div class="ln pin" data-pin="rdp">
-                <span class="k">rdp</span>= <span class="c-num">3389</span>
+                <span class="k">RDP</span><span class="v">3389</span>
               </div>
               <div class="ln pin" data-pin="folders">
-                <span class="k">folders</span>= [<span class="c-str">"Acme GmbH"</span>]
+                <span class="k">In</span><span class="v">Acme GmbH</span>
+              </div>
+              <div class="ln pin dead" data-pin="none">
+                <span class="k">Password</span
+                ><span class="v">stays behind, an import never reads it</span>
               </div>
             </div>
           </div>
-          <p class="patch-note">The password lead goes nowhere. An import never reads one.</p>
         </div>
       </div>
     </section>
@@ -1096,8 +1108,8 @@
     <section class="band" id="features">
       <div class="wrap">
         <div class="body">
-          <h2>What's in the window.</h2>
-          <p class="lede">Sessions, desktops, files and web UIs, each in a tab.</p>
+          <h2>Everything in one window.</h2>
+          <p class="lede">Every connection opens in its own tab.</p>
           <div class="spec">
             <div class="r">
               <h3>
@@ -1115,8 +1127,7 @@
                     <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg></span
                 >Terminal
               </h3>
-              <p>Your own ssh on a real pty. Telnet, serial and a local shell too.</p>
-              <span class="path">ssh, telnet, cu, $SHELL &rarr; xterm.js</span>
+              <p>Your own ssh, with your keys. Telnet, serial and a local shell too.</p>
             </div>
             <div class="r">
               <h3>
@@ -1134,8 +1145,7 @@
                     <line x1="12" x2="12" y1="17" y2="21" /></svg></span
                 >Remote desktop
               </h3>
-              <p>RDP and VNC in a tab, H.264 on the OS decoder. Or your own client.</p>
-              <span class="path">IronRDP, vnc-rs &rarr; &lt;canvas&gt;</span>
+              <p>Windows and VNC screens in a tab, or in your own client.</p>
             </div>
             <div class="r">
               <h3>
@@ -1153,8 +1163,7 @@
                     /></svg></span
                 >Files
               </h3>
-              <p>Browse, drag to upload, rename, or edit here and save straight back.</p>
-              <span class="path">/usr/bin/sftp + ControlMaster</span>
+              <p>Browse, drag to upload, or edit and save straight back.</p>
             </div>
             <div class="r">
               <h3>
@@ -1170,10 +1179,9 @@
                     <circle cx="12" cy="12" r="10" />
                     <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
                     <path d="M2 12h20" /></svg></span
-                >Web UI
+                >Web pages
               </h3>
-              <p>The device's own page, certificate explained.</p>
-              <span class="path">child webview, never an iframe</span>
+              <p>The device's own page. On a Mac, Bitwarden fills the login.</p>
             </div>
             <div class="r">
               <h3>
@@ -1189,61 +1197,9 @@
                     <path
                       d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"
                     /></svg></span
-                >Palette
+                >Search
               </h3>
-              <p>
-                Any device by name, recent ones first. Or <span class="tt">user@host:2222</span> for
-                the box you touch once.
-              </p>
-              <span class="path">&#8984;K, then Enter</span>
-            </div>
-            <div class="r">
-              <h3>
-                <span class="gl"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
-                    />
-                    <path
-                      d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
-                    />
-                    <path d="M3 5a2 2 0 0 0 2 2h3" />
-                    <path d="M3 3v13a2 2 0 0 0 2 2h3" /></svg></span
-                >Folders
-              </h3>
-              <p>
-                A device can sit in several. A folder carries a note and lends user, port, key and
-                jump.
-              </p>
-              <span class="path">a nearer folder wins</span>
-            </div>
-            <div class="r">
-              <h3>
-                <span class="gl"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
-                    <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
-                    <circle cx="12" cy="12" r="2" />
-                    <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
-                    <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" /></svg></span
-                >Marks &amp; broadcast
-              </h3>
-              <p>Move or delete several at once, or type into all of them.</p>
-              <span class="path">&#8984;-click to mark &rarr; right-click</span>
+              <p>Press &#8984;K or Ctrl+K and type a few letters.</p>
             </div>
             <div class="r">
               <h3>
@@ -1263,10 +1219,7 @@
                     <path d="M9 6v12" /></svg></span
                 >Snippets
               </h3>
-              <p>
-                Your weekly one-liners, <span class="tt">{host}</span> filled in. Typed, never run.
-              </p>
-              <span class="path">[snippet], in either vault</span>
+              <p>Your weekly one-liners, typed for you and never run.</p>
             </div>
             <div class="r">
               <h3>
@@ -1282,8 +1235,7 @@
                     <path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg></span
                 >Live status
               </h3>
-              <p>Green when it answers. Find the break names the hop that stopped.</p>
-              <span class="path">checked every 30 s, not on click</span>
+              <p>Green when it answers. If not, one click finds the break.</p>
             </div>
             <div class="r">
               <h3>
@@ -1309,55 +1261,14 @@
                     <path d="M7 5V3" /></svg></span
                 >Tunnels
               </h3>
-              <p>Forwards held open on their own, so a port outlives the tab.</p>
-              <span class="path">-L, -R or -D, over the jump chain</span>
-            </div>
-            <div class="r">
-              <h3>
-                <span class="gl"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
-                    /></svg></span
-                >Your other tools
-              </h3>
-              <p>
-                Writes your devices to <span class="tt">~/.ssh</span>, so scp, rsync and VS Code
-                reach them too.
-              </p>
-              <span class="path">one Include line, off by default</span>
-            </div>
-            <div class="r">
-              <h3>
-                <span class="gl"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path
-                      d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                    /></svg></span
-                >Links
-              </h3>
-              <p>
-                <span class="tt">patchbay://web-01</span> in a runbook or an alert opens that
-                device. A name, never an address.
-              </p>
-              <span class="path">registered on every desktop</span>
+              <p>Forwarded ports that stay open after the tab is closed.</p>
             </div>
           </div>
+          <p class="also">
+            Also: folders that share settings, typing into many devices at once,
+            <span class="tt">patchbay://</span> links, and your devices ready in scp, rsync and VS
+            Code.
+          </p>
         </div>
       </div>
     </section>
@@ -1365,8 +1276,8 @@
     <section class="band" id="team">
       <div class="wrap">
         <div class="body">
-          <h2>One list, and nothing in it worth stealing.</h2>
-          <p class="lede">Put the file on a drive your team already shares.</p>
+          <h2>Made to be shared.</h2>
+          <p class="lede">One list for the team, with no passwords in it.</p>
           <div class="spec">
             <div class="r">
               <h3>
@@ -1387,8 +1298,7 @@
                     <line x1="10" x2="10.01" y1="16" y2="16" /></svg></span
                 >Any shared drive
               </h3>
-              <p>No passwords in the file, so a share or a synced folder is all it needs.</p>
-              <span class="path">one line: list = "…/patchbay.toml"</span>
+              <p>A network share or a synced folder is all it needs.</p>
             </div>
             <div class="r">
               <h3>
@@ -1407,8 +1317,7 @@
                     <path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span
                 >Mine and Team
               </h3>
-              <p>Yours stay on this machine, the team's on the drive.</p>
-              <span class="path">two files, never merged</span>
+              <p>Your own devices stay on your machine.</p>
             </div>
             <div class="r">
               <h3>
@@ -1425,10 +1334,9 @@
                       d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
                     />
                     <path d="m9 12 2 2 4-4" /></svg></span
-                >Clashing edits
+                >No lost edits
               </h3>
-              <p>A save over someone else's change is refused once, never lost in silence.</p>
-              <span class="path">checked on every save</span>
+              <p>If a colleague saved first, you're told before you overwrite.</p>
             </div>
             <div class="r">
               <h3>
@@ -1445,10 +1353,9 @@
                       d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"
                     />
                     <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></svg></span
-                >Team host keys
+                >Trusted keys
               </h3>
-              <p>A first connect is checked against the key a colleague already trusted.</p>
-              <span class="path">kept beside the shared list</span>
+              <p>A new server is checked against the key a colleague trusted.</p>
             </div>
           </div>
         </div>
@@ -1458,11 +1365,8 @@
     <section class="band split" id="changelog">
       <div class="wrap">
         <div class="body">
-          <h2>What changed, and when.</h2>
-          <p class="lede">
-            <span class="line">The last three releases.</span>
-            <span class="line">The same notes the app shows before it updates.</span>
-          </p>
+          <h2>What's new.</h2>
+          <p class="lede">The last three releases.</p>
           <a class="btn line" href="https://github.com/pyvnoaim/patchbay/releases">All releases</a>
         </div>
         <div class="full">
@@ -1608,13 +1512,8 @@
     <section class="close">
       <div class="wrap">
         <div class="col">
-          <h2>Bring your hosts and start.</h2>
-          <p class="lede">
-            <span class="line"
-              >The first screen offers what is in your <span class="tt">~/.ssh/config</span>.</span
-            >
-            <span class="line">Free for one person, on every machine you use.</span>
-          </p>
+          <h2>Ready in a minute.</h2>
+          <p class="lede">Free for one person, on every machine you use.</p>
           <a class="btn solid" href="https://github.com/pyvnoaim/patchbay/releases">
             <svg
               viewBox="0 0 24 24"
@@ -1662,33 +1561,31 @@
                 /></svg
               ><b>Windows</b> needs the OpenSSH client</span
             >
-            <p>
-              <b>macOS</b> blocks the first open, since the builds aren't notarised: System Settings
-              &#9656; Privacy &amp; Security &#9656; <span class="keep">Open Anyway</span>, once.
-            </p>
-            <p>
-              <b>Windows</b> does the same through SmartScreen: More info &#9656;
-              <span class="keep">Run anyway</span>.
-            </p>
+            <details>
+              <summary>If your computer blocks the first open</summary>
+              <p>
+                <b>macOS</b> blocks the first open, since the builds aren't notarised: System
+                Settings &#9656; Privacy &amp; Security &#9656;
+                <span class="keep">Open Anyway</span>, once.
+              </p>
+              <p>
+                <b>Windows</b> does the same through SmartScreen: More info &#9656;
+                <span class="keep">Run anyway</span>.
+              </p>
+            </details>
           </div>
         </div>
 
-        <div class="sheet">
-          <p class="hd screen">Specification</p>
-          <dl>
-            <dt>Runs</dt>
-            <dd>ssh, sftp, telnet, cu<small>the ones already on your PATH</small></dd>
-            <dt>Speaks</dt>
-            <dd>RDP, VNC<small>IronRDP and vnc-rs, pure Rust, no FreeRDP</small></dd>
-            <dt>Stores</dt>
-            <dd>the list<small>no keys or passwords in it, no telemetry</small></dd>
-            <dt>Config</dt>
-            <dd>TOML<small>hand-editable, comments preserved</small></dd>
-            <dt>Shell</dt>
-            <dd>Tauri<small>the system webview, not Electron</small></dd>
-            <dt>Licence</dt>
-            <dd>Free<small>for one person, €48 per person a year for a team</small></dd>
-          </dl>
+        <div class="file">
+          <div class="ln"><span class="k">Uses</span><span class="v">your own ssh</span></div>
+          <div class="ln">
+            <span class="k">Remote desktop</span><span class="v">RDP and VNC, built in</span>
+          </div>
+          <div class="ln">
+            <span class="k">Stores</span><span class="v">one text file, no passwords</span>
+          </div>
+          <div class="ln"><span class="k">Account</span><span class="v">none</span></div>
+          <div class="ln"><span class="k">Tracking</span><span class="v">none</span></div>
         </div>
       </div>
     </section>

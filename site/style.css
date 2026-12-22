@@ -14,6 +14,52 @@
    line and the leads against the panel, and the two disagreed by a few pixels no matter how they
    were written. */
 
+/* ═══ fonts ═
+   Served from here: Google's stylesheet held up the first paint behind two more connections.
+   Latin only, the axes the page uses. Licences beside the files. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 500 800;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(fonts/bricolage-grotesque.woff2) format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/ibm-plex-mono-400.woff2) format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/ibm-plex-mono-500.woff2) format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400 500;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(fonts/ibm-plex-sans.woff2) format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ═══ tokens ═══════════════════════════════════════════════════════════════
    The app's palette, taken deeper: a blue-tinted ink rather than neutral grey. */
 :root {
@@ -38,7 +84,6 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 12px 32px -8px rgba(0, 0, 0, 0.6);
   --shadow-3: 0 32px 72px -16px rgba(0, 0, 0, 0.75);
-  --shadow-lift: 0 40px 80px -24px rgba(0, 0, 0, 0.7); /* the window, raised on hover */
   /* Which line of the file produced which flag. Three hues, that job only. */
   --from-chain: #6aa6ff;
   --from-forward: #4ed07e;
@@ -58,7 +103,7 @@
 
   --pad: clamp(22px, 5vw, 68px);
   --measure: 58ch;
-  --band: clamp(56px, 6.5vw, 96px);
+  --band: clamp(76px, 9vw, 128px);
   --ease: cubic-bezier(0.22, 0.75, 0.28, 1);
 }
 :root[data-theme="light"] {
@@ -83,7 +128,6 @@
   --shadow-1: 0 1px 2px rgba(16, 20, 40, 0.06);
   --shadow-2: 0 12px 30px -10px rgba(16, 20, 40, 0.16);
   --shadow-3: 0 30px 64px -18px rgba(16, 20, 40, 0.22);
-  --shadow-lift: 0 40px 80px -24px rgba(16, 20, 40, 0.26);
   --from-chain: #2563c7;
   --from-forward: #17864a;
   --from-default: #8a6209;
@@ -122,7 +166,6 @@
     --shadow-1: 0 1px 2px rgba(16, 20, 40, 0.06);
     --shadow-2: 0 12px 30px -10px rgba(16, 20, 40, 0.16);
     --shadow-3: 0 30px 64px -18px rgba(16, 20, 40, 0.22);
-    --shadow-lift: 0 40px 80px -24px rgba(16, 20, 40, 0.26);
     --from-chain: #2563c7;
     --from-forward: #17864a;
     --from-default: #8a6209;
@@ -185,8 +228,8 @@ h1 {
   letter-spacing: -0.04em;
 }
 h2 {
-  font-size: clamp(25px, 3.1vw, 34px);
-  line-height: 1.12;
+  font-size: clamp(29px, 3.7vw, 44px);
+  line-height: 1.08;
   font-weight: 700;
   letter-spacing: -0.032em;
 }
@@ -221,7 +264,7 @@ a {
 .lede {
   color: var(--ink-dim);
   max-width: var(--measure);
-  font-size: 17px;
+  font-size: 18px;
   text-wrap: balance;
 }
 .keep {
@@ -288,15 +331,20 @@ footer {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 26px;
 }
 .log > li {
   display: grid;
+  padding: 22px 0;
+  border-top: 1px solid var(--hair);
   /* Wide enough for a version, and for the word "Unreleased" when the notes come from
      the changelog file rather than a published release. */
-  grid-template-columns: minmax(92px, max-content) minmax(0, 1fr);
+  grid-template-columns: 124px minmax(0, 1fr);
   gap: 0 22px;
   align-items: start;
+}
+.log > li:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .log .ver {
   white-space: nowrap;
@@ -315,9 +363,16 @@ footer {
   /* Inside the releases' own list the default would be hollow circles. */
   list-style: disc;
   color: var(--ink-dim);
+  font-size: 15px;
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+.log .more {
+  list-style: none;
+}
+.log .more a {
+  color: var(--ink);
 }
 .log code {
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -338,8 +393,12 @@ footer {
 .body {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 20px;
   min-width: 0;
+}
+.body > .btn {
+  align-self: flex-start;
+  margin-top: 10px;
 }
 .full {
   min-width: 0;
@@ -364,6 +423,8 @@ footer {
   pointer-events: none;
 }
 .top > .wrap {
+  position: relative;
+  isolation: isolate;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -376,24 +437,34 @@ footer {
   border: 1px solid transparent;
   border-radius: 16px;
   transition:
-    max-width 0.4s var(--ease),
-    height 0.4s var(--ease),
-    background 0.3s var(--ease),
     border-color 0.3s var(--ease),
     box-shadow 0.3s var(--ease);
 }
-/* At the top it is part of the hero: no box, so the headline has the stage. Scrolled, it gathers
-   into a narrower glass dock, since now it floats over content rather than over the plasma. */
+/* At the top it is part of the hero: no box, so the headline has the stage. Scrolled, it turns to
+   glass, since now it floats over content. It keeps its size: a bar that resizes lays the page
+   out again on every frame, just as the scroll begins. */
 .top[data-scrolled] > .wrap {
-  max-width: min(980px, calc(100% - var(--pad) * 2));
-  height: 52px;
   border-color: var(--line);
-  background: color-mix(in srgb, var(--raise) 62%, transparent);
-  backdrop-filter: blur(22px) saturate(1.8);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8);
   box-shadow:
     inset 0 1px 0 var(--lift),
     var(--shadow-2);
+}
+/* The frost is a layer behind the bar, not the bar's own: an element inside a backdrop-filter
+   can't blur the page, and the download menu has to. */
+.top > .wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 15px;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+  background: color-mix(in srgb, var(--raise) 68%, transparent);
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+}
+.top[data-scrolled] > .wrap::before {
+  opacity: 1;
 }
 .brand {
   display: flex;
@@ -466,7 +537,7 @@ footer {
 .top nav a:not(.btn):active::before {
   transform: scale(0.96);
 }
-@media (max-width: 700px) {
+@media (max-width: 840px) {
   .top nav .sm {
     display: none;
   }
@@ -615,9 +686,7 @@ footer {
 .btn.line {
   border-color: var(--line);
   color: var(--ink);
-  background: color-mix(in srgb, var(--raise) 52%, transparent);
-  backdrop-filter: blur(22px) saturate(1.8);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  background: color-mix(in srgb, var(--raise) 78%, transparent);
   box-shadow:
     inset 0 1px 0 var(--lift),
     var(--shadow-1);
@@ -625,7 +694,7 @@ footer {
 .btn.line:hover {
   transform: translateY(-2px);
   border-color: var(--ink-faint);
-  background: color-mix(in srgb, var(--raise) 72%, transparent);
+  background: var(--raise);
   box-shadow:
     inset 0 1px 0 var(--lift),
     var(--shadow-2);
@@ -655,9 +724,9 @@ footer {
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--raise) 78%, transparent);
-  backdrop-filter: blur(22px) saturate(1.8);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  background: color-mix(in srgb, var(--raise) 68%, transparent);
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
   box-shadow:
     inset 0 1px 0 var(--lift),
     var(--shadow-3);
@@ -726,27 +795,39 @@ footer {
 .dlrow .n {
   font-weight: 500;
 }
-/* Whichever build matches the machine asking, moved to the top by the script. */
-.dlrow[data-here] .x::after {
-  content: "for this Mac";
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent);
-  font-size: 11px;
+/* Whichever build matches the machine asking, moved to the top by the script. The row is lit
+   and says so at its end, where a pill beside the grey text read as part of it. */
+.dlrow[data-here] {
+  background: var(--fill);
 }
-.dlrow[data-here]:not([data-for^="mac"]) .x::after {
-  content: "for this machine";
+.dlrow[data-here]:hover {
+  background: var(--fill-hi);
+}
+.dlrow[data-here]::after {
+  content: "This Mac";
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.dlrow[data-here]:not([data-for^="mac"])::after {
+  content: "This computer";
 }
 .dlmenu .all {
-  margin-top: 4px;
-  padding-left: 35px;
-  padding-top: 11px;
+  margin-top: 9px;
   color: var(--ink-dim);
   font-size: 13px;
-  border-top: 1px solid var(--hair);
-  border-radius: 0 0 9px 9px;
+}
+/* Its own element, not a border: the row's rounded corners would bend the ends. */
+.dlmenu .all::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 13px;
+  right: 13px;
+  height: 1px;
+  background: var(--line);
 }
 @media (max-width: 700px) {
   .dlmenu {
@@ -760,14 +841,10 @@ footer {
   font-size: 14px;
   border-radius: 9px;
   transition:
-    height 0.4s var(--ease),
     transform 0.2s var(--ease),
     box-shadow 0.2s var(--ease);
 }
 /* The scrolled dock is 52px, so the button steps down with it and keeps a margin inside. */
-.top[data-scrolled] .btn {
-  height: 36px;
-}
 
 /* ═══ hero ═════════════════════════════════════════════════════════════════ */
 .hero {
@@ -873,12 +950,6 @@ footer {
     box-shadow 0.3s var(--ease),
     border-color 0.3s var(--ease);
 }
-.xform:hover {
-  border-color: var(--ink-faint);
-  box-shadow:
-    inset 0 1px 0 var(--lift),
-    var(--shadow-3);
-}
 @media (max-width: 940px) {
   .xform {
     grid-template-columns: minmax(0, 1fr);
@@ -933,12 +1004,6 @@ footer {
 .c-str {
   color: var(--ink-dim);
 }
-.c-cm {
-  color: var(--ink-faint);
-}
-.c-num {
-  color: var(--ink-dim);
-}
 .f-chain {
   color: var(--from-chain);
 }
@@ -948,25 +1013,28 @@ footer {
 .f-default {
   color: var(--from-default);
 }
-/* A tint in the value's own colour, so it reads as a field you can click into. The quotes sit
-   outside the editable part, so a value can be changed but its TOML shape can't be broken. */
+/* Plain code until you point at it: a dotted line says a value can be changed, and the tint
+   comes with the pointer. The quotes sit outside the editable part, so a value can be changed
+   but its TOML shape can't be broken. */
 .field {
-  border-radius: 5px;
-  padding: 0 4px;
+  border-radius: 6px;
+  padding: 2px 4px;
   margin: 0 -4px;
-  background: color-mix(in srgb, currentColor 9%, transparent);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 40%, transparent);
   cursor: text;
-  transition:
-    background 0.15s var(--ease),
-    box-shadow 0.15s var(--ease);
+  transition: background 0.15s var(--ease);
+}
+.field [data-f] {
+  text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent) 1px;
+  text-underline-offset: 5px;
 }
 .field:hover {
-  background: color-mix(in srgb, currentColor 16%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .field:focus-within {
-  background: color-mix(in srgb, currentColor 22%, transparent);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 65%, transparent);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.field:focus-within [data-f] {
+  text-decoration-color: transparent;
 }
 /* Emptied, it keeps just enough width for the caret: a click on the quotes lands here anyway. */
 [data-f] {
@@ -979,8 +1047,34 @@ footer {
 }
 /* A flag and its value wrap as one, so `-L` never ends a line without its forward. */
 .argv {
+  padding: 14px 18px;
+  border-radius: 11px;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13.6px;
-  line-height: 2.1;
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.why {
+  display: grid;
+  /* Fixed, or the words shift sideways while a user name is typed. */
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 13px 14px;
+  margin: 24px 0 0;
+  padding: 0 18px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.why dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12.8px;
+  line-height: 1.7;
+}
+.why dd {
+  margin: 0;
+  color: var(--ink-dim);
   overflow-wrap: anywhere;
 }
 .argv > span {
@@ -1014,8 +1108,21 @@ footer {
 .win {
   min-width: 1000px;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--ground-2);
+  border-radius: 16px;
+  /* Glass by paint: a real backdrop blur here is redone on every frame of the plasma behind it,
+     and nearly doubled what the page costs the GPU. */
+  background:
+    radial-gradient(
+      70% 50% at 78% 0,
+      color-mix(in srgb, var(--accent) 15%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      50% 40% at 12% 0,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent
+    ),
+    var(--ground-2);
   box-shadow:
     inset 0 1px 0 var(--lift),
     var(--shadow-3);
@@ -1028,16 +1135,6 @@ footer {
     system-ui,
     sans-serif;
   user-select: none;
-  transform-origin: 50% 50%;
-  will-change: transform;
-  transition:
-    transform 0.45s var(--ease),
-    box-shadow 0.45s var(--ease);
-}
-.win:hover {
-  box-shadow:
-    inset 0 1px 0 var(--lift),
-    var(--shadow-lift);
 }
 .win-grid {
   display: grid;
@@ -1123,8 +1220,15 @@ footer {
 .w-vault:not(:first-child) {
   margin-top: 12px;
 }
+.w-vault .n {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
 .w-vault .vn {
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--ink-dim);
 }
 .w-vault .vs {
@@ -1134,10 +1238,6 @@ footer {
   min-width: 0;
   overflow: hidden;
   color: var(--ink-faint);
-}
-.w-vault .vs .w-dot {
-  width: 5px;
-  height: 5px;
 }
 .w-grp,
 .w-jack {
@@ -1206,13 +1306,12 @@ footer {
 .w-jack[data-mark]:not([data-sel]):hover {
   background: color-mix(in oklab, var(--accent) 24%, transparent);
 }
-/* The foot, as in the app: New device widest, then a folder, the theme, Settings. */
+/* The foot, as in the app: a new device widest, then a folder, the theme, Settings. */
 .w-foot {
   display: flex;
   gap: 4px;
   padding: 9px 8px;
   flex: none;
-  border-top: 1px solid var(--line);
   color: var(--ink-dim);
 }
 .w-foot span {
@@ -1284,8 +1383,6 @@ footer {
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  background: var(--fill);
-  border-left: 1px solid var(--line);
 }
 .w-tabs {
   display: flex;
@@ -1483,7 +1580,7 @@ footer {
 .w-dbody {
   flex: 1;
   min-height: 0;
-  padding: 20px 24px;
+  padding: 24px 26px;
 }
 .w-dhead {
   display: flex;
@@ -1495,7 +1592,7 @@ footer {
 .w-go {
   display: flex;
   gap: 8px;
-  margin: 14px 0 16px;
+  margin: 18px 0 20px;
 }
 .w-acts {
   display: flex;
@@ -1552,13 +1649,13 @@ footer {
 .w-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 .w-card {
   min-width: 0;
-  padding: 12px 14px 14px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--fill-hi), var(--fill));
+  padding: 15px 18px 17px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--fill), transparent);
   box-shadow:
     inset 0 0 0 1px var(--line),
     inset 0 1px 0 var(--lift);
@@ -1598,7 +1695,7 @@ footer {
 .w-row {
   display: flex;
   gap: 10px;
-  padding: 4px 0;
+  padding: 5px 0;
   border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
 }
 .w-row:last-child {
@@ -1606,7 +1703,7 @@ footer {
 }
 .w-row dt {
   color: var(--ink-faint);
-  width: 56px;
+  width: 66px;
   flex: none;
 }
 .w-row dt::first-letter {
@@ -1637,34 +1734,58 @@ footer {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 20px 10px 0 0;
+  align-items: center;
+  padding: 24px 6px 0;
+  text-align: center;
   overflow-wrap: anywhere;
-}
-.w-route > span.last {
-  flex: 0 1 auto;
-  padding-right: 0;
 }
 .w-route .pip {
   position: absolute;
-  top: 2px;
-  left: 0;
-  width: 9px;
-  height: 9px;
+  top: 3px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--ink-faint);
+  box-shadow: inset 0 0 0 1.5px var(--ink-dim);
 }
+.w-route > span:not(.last)::before,
 .w-route > span:not(.last)::after {
   content: "";
   position: absolute;
-  top: 6px;
-  left: 14px;
-  right: 5px;
-  height: 1.5px;
+  top: 7px;
+  left: calc(50% + 11px);
+  width: calc(100% - 22px);
+  height: 2px;
+  border-radius: 2px;
   background: var(--line);
+}
+/* One signal down the cable: each lead lights as the one before it goes dark. Opacity only, so
+   the compositor runs it and nothing is painted again. */
+.w-route > span:not(.last)::after {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  animation: w-signal 4.8s var(--ease) infinite;
+}
+.w-route > span:nth-child(2)::after {
+  animation-delay: 0.6s;
+}
+.w-route > span:nth-child(3)::after {
+  animation-delay: 1.2s;
+}
+@keyframes w-signal {
+  12% {
+    opacity: 1;
+  }
+  30%,
+  100% {
+    opacity: 0;
+  }
 }
 .w-route .last .pip {
   background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+  box-shadow:
+    0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent),
+    0 0 16px var(--accent);
 }
 .w-route .arm {
   color: var(--ink-faint);
@@ -1675,9 +1796,10 @@ footer {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
   font-size: 11px;
   line-height: 1.5;
-  background: var(--fill-hi);
-  border-radius: 6px;
-  padding: 8px 9px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 11px;
+  padding: 11px 14px;
   /* One command, wrapped at the box: not pre-wrap, which painted the markup's indentation
      until the script's first fill. */
   word-break: break-all;
@@ -1687,13 +1809,13 @@ footer {
   position: relative;
 }
 .w-cmd .w-mono {
-  padding-right: 32px;
+  padding-right: 40px;
 }
 /* Centred on the box; a fixed offset only lined up with one command's wrap height. */
 .w-copy {
   position: absolute;
   top: 50%;
-  right: 5px;
+  right: 13px;
   transform: translateY(-50%);
   color: var(--ink-faint);
   display: flex;
@@ -1926,80 +2048,70 @@ footer {
 }
 
 /* ═══ the spec table ═══════════════════════════════════════════════════════ */
-/* Four columns, no boxes: bordered cells forced a common height and every bit of slack read as a hole. */
-/* Ten features leave a row of two hanging; a hairline per row turns that into a table with a short
-   last row. The icon sits beside the title, because a glyph on its own line reads as a floating dot. */
+/* Four columns, no boxes and no rules: the icon tile starts each one and the space does the rest. */
 .spec {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 clamp(24px, 3vw, 44px);
+  gap: 52px clamp(28px, 3.4vw, 48px);
+  margin-top: 36px;
 }
 .spec .r {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 22px 0 24px;
-  border-top: 1px solid var(--hair);
-}
-/* The first row's rule sits under the lede rather than over the first four cells. */
-.spec .r:nth-child(-n + 4) {
-  border-top: 0;
-  padding-top: 6px;
 }
 .spec .r h3 {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 18px;
 }
 .spec .gl {
-  display: flex;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--fill);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 var(--lift);
   color: var(--accent);
-  flex: none;
 }
 .spec .gl svg {
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 .spec p {
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--ink-dim);
-  font-size: 14.5px;
+  font-size: 15px;
 }
-/* Pushed to the bottom of its cell, so the mono lines across a row share a baseline. */
-.spec .path {
-  display: block;
-  margin-top: auto;
-  padding-top: 16px;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 11.5px;
+.also {
+  margin-top: 36px;
+  max-width: 74ch;
   color: var(--ink-faint);
-  overflow-wrap: anywhere;
+  font-size: 15px;
 }
 @media (max-width: 900px) {
   .spec {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .spec .r:nth-child(-n + 4) {
-    border-top: 1px solid var(--hair);
-    padding-top: 22px;
-  }
-  .spec .r:nth-child(-n + 2) {
-    border-top: 0;
-    padding-top: 6px;
+    gap: 40px 28px;
   }
 }
 @media (max-width: 540px) {
+  /* The tile beside the words: stacked, eight of them are a very long scroll. */
   .spec {
     grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
   }
-  .spec .r:nth-child(-n + 2) {
-    border-top: 1px solid var(--hair);
-    padding-top: 22px;
+  .spec .r {
+    position: relative;
+    padding-left: 62px;
   }
-  .spec .r:first-child {
-    border-top: 0;
-    padding-top: 6px;
+  .spec .gl {
+    position: absolute;
+    left: 0;
+    top: 0;
   }
 }
 
@@ -2016,73 +2128,107 @@ footer {
   align-items: start;
 }
 
-/* Each side is one file, the same panel the config samples use. */
+/* The old entry on the left, quiet. The same device in patchbay on the right, lit once
+   everything has arrived. */
 .file {
   min-width: 0;
-  padding: 14px 0 16px;
-  background: linear-gradient(180deg, var(--raise-2), var(--raise));
-  border: 1px solid var(--hair);
-  border-radius: 12px;
+  padding: 20px 24px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--fill), transparent);
   box-shadow: inset 0 1px 0 var(--lift);
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  line-height: 1.9;
+  font-size: 14.5px;
+}
+.file.to {
+  background: linear-gradient(180deg, var(--raise-2), var(--raise));
+  transition:
+    border-color 0.8s var(--ease),
+    box-shadow 0.8s var(--ease);
+}
+.live .file.to {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--lift),
+    var(--shadow-2),
+    0 0 64px -12px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 .fname {
-  padding: 0 20px 12px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--hair);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.fname > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fname b {
+  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.fname small {
   color: var(--ink-faint);
+  font-size: 13px;
+}
+.ftile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--fill);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 var(--lift);
+  color: var(--ink-faint);
+}
+.ftile svg {
+  width: 20px;
+  height: 20px;
+}
+.from .fname b {
+  color: var(--ink-dim);
+}
+/* A picture of the button, so it doesn't answer the pointer. */
+.fgo {
+  margin-left: auto;
+  padding: 6px 14px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
-/* A line of the file: the indent is a level, and a blank line between blocks is a gap on the
-   line that follows rather than an empty row. */
+/* Both sides list the same things in the same order, so every lead runs straight across.
+   A value brightens when its lead arrives. */
 .ln {
-  position: relative;
-  padding: 2px 20px 2px calc(20px + var(--in, 0) * 18px);
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+  color: var(--ink-dim);
+  line-height: 1.5;
+  transition: color 0.4s var(--ease);
+}
+.to .ln.lit {
   color: var(--ink);
-  /* nowrap, not pre: prettier indents the markup inside each line, and pre painted it. */
-  white-space: nowrap;
-  transition:
-    background 0.3s var(--ease),
-    color 0.3s var(--ease);
-}
-.ln.gap {
-  margin-top: 12px;
-}
-/* Tags and keys are structure and stay quiet, values are content and stay bright. Nothing
-   recolours when a line lights; the highlight is what moves. */
-.ln b {
-  font-weight: 400;
-  color: var(--ink-faint);
 }
 .ln .k {
-  display: inline-block;
-  min-width: 8ch;
+  flex: 0 0 84px;
   color: var(--ink-faint);
 }
-.ln .c-tbl {
-  color: var(--ink);
-  font-weight: 500;
+.ln .v {
+  min-width: 0;
 }
-.ln .c-str,
-.ln .c-num {
-  color: var(--ink);
-}
-
-.pin.lit {
-  background: var(--glow);
-}
-/* The password patches nowhere, so its socket never lights and the line stays struck through. */
 .pin.dead {
   color: var(--ink-faint);
-}
-.pin.dead b {
-  text-decoration: line-through;
 }
 
 .cables {
@@ -2098,15 +2244,47 @@ footer {
   stroke-linecap: round;
 }
 .cables .lead {
+  stroke: url(#lead);
+  stroke-width: 1.5;
+}
+.cables .s0 {
+  stop-color: var(--ink-faint);
+  stop-opacity: 0.5;
+}
+.cables .s1 {
+  stop-color: var(--accent);
+}
+/* Once all are in, one glint runs over. Once: a dash that moves is painted again every frame. */
+.cables .pulse {
   stroke: var(--accent);
-  stroke-width: 1.6;
-  opacity: 0.9;
+  stroke-width: 2;
+  stroke-dasharray: 14 200;
+  stroke-dashoffset: 16;
+  opacity: 0;
+}
+.live .pulse {
+  animation: glint 5s linear;
+}
+@keyframes glint {
+  0% {
+    stroke-dashoffset: 14;
+    opacity: 1;
+  }
+  20% {
+    stroke-dashoffset: -100;
+    opacity: 1;
+  }
+  21%,
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
 }
 .cables .loose {
   stroke: var(--ink-faint);
-  stroke-width: 1.6;
-  stroke-dasharray: 3 4;
-  opacity: 0.7;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+  opacity: 0.6;
 }
 .cables .plug {
   fill: var(--ink-faint);
@@ -2114,22 +2292,16 @@ footer {
 /* The sockets are drawn in the SVG with the leads, so both come from one measurement. As CSS
    they were positioned against different boxes and disagreed by a few pixels. */
 .cables .socket {
-  fill: var(--ground-2);
-  stroke: var(--line);
+  fill: var(--ground);
+  stroke: var(--ink-faint);
   stroke-width: 1.5;
+  transition:
+    fill 0.3s var(--ease),
+    stroke 0.3s var(--ease);
 }
-.cables .socket.on {
+.cables .socket.end.on {
   fill: var(--accent);
   stroke: var(--accent);
-}
-
-.patch-note {
-  margin-top: 22px;
-  max-width: var(--measure);
-}
-
-.ln .c-cm {
-  margin-left: 3ch;
 }
 
 @media (max-width: 780px) {
@@ -2180,6 +2352,28 @@ footer {
 }
 /* The one caveat that needs a sentence rather than a label, so it takes the measure
    the rest of the page's prose does. */
+.plats details {
+  margin-top: 6px;
+}
+.plats summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.plats summary:hover {
+  color: var(--ink);
+}
+.plats details p {
+  margin-top: 10px;
+}
+.close .file {
+  padding-block: 8px;
+}
+.close .ln:first-child {
+  border-top: 0;
+}
+.close .ln .k {
+  flex-basis: 124px;
+}
 .plats p {
   max-width: var(--measure);
 }
@@ -2203,31 +2397,6 @@ footer {
   color: var(--ink-dim);
   text-wrap: pretty;
 }
-.sheet dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 13px 18px;
-}
-.sheet dt {
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  color: var(--ink-faint);
-  padding-top: 4px;
-}
-.sheet dd {
-  margin: 0;
-  font-size: 14px;
-  color: var(--ink);
-}
-.sheet dd small {
-  display: block;
-  color: var(--ink-faint);
-  font-size: 12.5px;
-  margin-top: 1px;
-}
 
 /* ═══ pricing ══════════════════════════════════════════════════════════════
    Two prices side by side, each ending in its button. The team card is the lit one because it
@@ -2235,26 +2404,27 @@ footer {
 .prices {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: 0 16px;
   margin-bottom: 16px;
 }
+/* The rows are shared, so the points line up however long the line above them runs. */
 .price {
-  display: flex;
-  flex-direction: column;
-  padding: 26px;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  padding: 28px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--fill), transparent);
+  box-shadow: inset 0 1px 0 var(--lift);
+}
+.price.team {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
   background: linear-gradient(180deg, var(--raise-2), var(--raise));
   box-shadow:
     inset 0 1px 0 var(--lift),
-    var(--shadow-2);
-}
-.price.team {
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
-  box-shadow:
-    inset 0 1px 0 var(--lift),
-    0 18px 48px -18px var(--glow),
-    var(--shadow-2);
+    var(--shadow-2),
+    0 0 64px -12px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 .price h3 {
   margin: 0;
@@ -2312,12 +2482,15 @@ footer {
   .prices {
     grid-template-columns: minmax(0, 1fr);
   }
+  .price + .price {
+    margin-top: 16px;
+  }
 }
 .faq {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  margin: 0;
+  margin: 14px 0 0;
 }
 .faq > div {
   padding: 18px 0;
@@ -2399,20 +2572,20 @@ footer .tm {
    a visual comes from further back with a little scale. */
 [data-rise] {
   opacity: 0;
-  transform: translateY(var(--rise-y, 11px)) scale(var(--rise-s, 1));
+  transform: translateY(var(--rise-y, 8px)) scale(var(--rise-s, 1));
   --rise-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 [data-rise="visual"] {
-  --rise-y: 22px;
-  --rise-s: 0.988;
-  --rise-t: 0.95s;
+  --rise-y: 12px;
+  --rise-s: 0.994;
+  --rise-t: 0.5s;
 }
 [data-rise].in {
   opacity: 1;
   transform: none;
   transition:
-    opacity calc(var(--rise-t, 0.72s) * 0.8) var(--rise-out),
-    transform var(--rise-t, 0.72s) var(--rise-out);
+    opacity calc(var(--rise-t, 0.4s) * 0.8) var(--rise-out),
+    transform var(--rise-t, 0.4s) var(--rise-out);
   transition-delay: var(--rise-d, 0s);
 }
 
@@ -2427,8 +2600,7 @@ footer .tm {
     transition: none !important;
   }
   .plat:hover,
-  .btn:hover,
-  .win:hover {
+  .btn:hover {
     transform: none;
   }
   /* The observer bails out before setting the attribute, so this is belt and braces. */

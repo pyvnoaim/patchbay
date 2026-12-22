@@ -194,8 +194,10 @@
   function resize() {
     var w = Math.max(hero.clientWidth, 1),
       h = Math.max(hero.clientHeight, 1);
-    canvas.width = w;
-    canvas.height = h;
+    // And capped: on a big screen it is stretched rather than drawn four times over.
+    var k = Math.min(1, Math.sqrt(1.3e6 / (w * h)));
+    canvas.width = Math.round(w * k);
+    canvas.height = Math.round(h * k);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(U.uResolution, canvas.width, canvas.height);
   }
@@ -234,19 +236,19 @@
 
   var seen = true;
   new IntersectionObserver(function (e) {
+    var was = seen;
     seen = e[0].isIntersecting;
+    if (seen && !was) requestAnimationFrame(loop);
   }).observe(hero);
 
   var time = 0,
     last = 0,
     prev = 0,
     INTERVAL = 1000 / 30;
-  (function loop(now) {
+  // Stops once the hero is off screen; the observer above starts it again.
+  function loop(now) {
+    if (!seen) return;
     requestAnimationFrame(loop);
-    if (!seen || document.hidden) {
-      prev = now;
-      return;
-    }
     if (now - last < INTERVAL) return;
     last = now - ((now - last) % INTERVAL);
     time += Math.min((now - prev) / 1000, 0.1) * 0.35;
@@ -254,47 +256,8 @@
     px += (tx - px) * 0.08;
     py += (ty - py) * 0.08;
     draw(time);
-  })(0);
-})();
-
-// The window tips towards the pointer, so it reads as a solid object catching the light.
-(function () {
-  var shot = document.querySelector(".shot");
-  var win = shot && shot.querySelector(".win");
-  if (!win) return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  var raf = 0,
-    tx = 0,
-    ty = 0;
-  shot.addEventListener(
-    "pointermove",
-    function (e) {
-      var r = win.getBoundingClientRect();
-      // -0.5 at one edge, +0.5 at the other
-      tx = (e.clientX - r.left) / Math.max(r.width, 1) - 0.5;
-      ty = (e.clientY - r.top) / Math.max(r.height, 1) - 0.5;
-      if (!raf) raf = requestAnimationFrame(apply);
-    },
-    { passive: true },
-  );
-
-  function apply() {
-    raf = 0;
-    win.style.transform =
-      "perspective(1600px) rotateX(" +
-      (-ty * 4.5).toFixed(2) +
-      "deg) rotateY(" +
-      (tx * 6).toFixed(2) +
-      "deg) scale(1.012)";
   }
-  shot.addEventListener("pointerleave", function () {
-    if (raf) {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    }
-    win.style.transform = "";
-  });
+  requestAnimationFrame(loop);
 })();
 
 // The window is drawn at 1000px; narrower than that it shrinks whole instead of being cut off.
@@ -590,7 +553,11 @@
       pill(d.reach);
     dname.firstChild.style.color = os.style.color || "";
     ddesc.textContent = d.desc;
-    target.innerHTML = d.target;
+    target.innerHTML =
+      d.target +
+      '<div class="w-row"><dt>visible to</dt><dd>' +
+      (d.vault === "mine" ? "only you" : "everyone on the list") +
+      "</dd></div>";
     route.closest(".w-card").hidden = !d.route;
     if (d.route) route.innerHTML = d.route;
     reach.innerHTML = reachHtml(d.reach);
@@ -605,6 +572,7 @@
 // this argv, so a change to the flag order fails the build naming this page.
 (function () {
   var out = document.getElementById("argv");
+  var why = document.getElementById("why");
   if (!out) return;
   var fields = [].slice.call(document.querySelectorAll("[data-f]"));
   if (!fields.length) return;
@@ -662,6 +630,7 @@
       chain = hops("db", j);
     if (chain.err) {
       out.innerHTML = '<span class="bad">' + esc(chain.err) + "</span>";
+      why.innerHTML = "";
       return;
     }
     var html = '<span class="cmd">ssh</span> ';
@@ -681,6 +650,27 @@
           "</span>"
         : "<span>" + esc(spec(j.db)) + "</span>";
     out.innerHTML = html;
+
+    // The same command in words, a line per part that is there.
+    var rows = [];
+    if (chain.hops.length)
+      rows.push(["f-chain", "-J", "Goes through " + chain.hops.join(", then ") + " first."]);
+    if (j.db.forward) {
+      var f = /^(\d+):(.+:\d+)$/.exec(j.db.forward);
+      rows.push([
+        "f-forward",
+        "-L",
+        f ? "Port " + f[1] + " on your machine reaches " + f[2] + " on db." : "Opens a tunnel.",
+      ]);
+    }
+    if (inherited && j.db.user)
+      rows.push(["f-default", j.db.user + "@", "Set once on the folder, used by both devices."]);
+    rows.push(["cmd", "ssh", "The one you already have, with your keys and your settings."]);
+    why.innerHTML = rows
+      .map(function (r) {
+        return '<dt class="' + r[0] + '">' + esc(r[1]) + "</dt><dd>" + esc(r[2]) + "</dd>";
+      })
+      .join("");
   }
 
   fields.forEach(function (el) {
@@ -772,7 +762,10 @@
 
   // The shape the app parses: bullets that wrap, `words` in backticks and **a lead** in
   // bold. Escaped first, so neither can carry markup of its own.
-  function bullets(body) {
+  var ALL = "https://github.com/pyvnoaim/patchbay/releases";
+  // A big release is cut to its first few, or it pushes the other two off the screen.
+  var SHOWN = 3;
+  function bullets(body, url) {
     var items = [];
     (body || "").split("\n").forEach(function (raw) {
       var line = raw.trim();
@@ -781,7 +774,10 @@
       else if (items.length) items[items.length - 1] += " " + line;
       else items.push(line);
     });
-    return items
+    var more = items.length - SHOWN;
+    var rest =
+      more > 1 ? '<li class="more"><a href="' + esc(url) + '">and ' + more + " more</a></li>" : "";
+    return (more > 1 ? items.slice(0, SHOWN) : items)
       .map(function (t) {
         return (
           "<li>" +
@@ -791,7 +787,8 @@
           "</li>"
         );
       })
-      .join("");
+      .join("")
+      .concat(rest);
   }
 
   // Before the first release, and whenever the API can't be reached, the changelog file in
@@ -827,7 +824,7 @@
     if (!rows.length) throw new Error("nothing published yet");
     list.innerHTML = rows
       .map(function (r) {
-        var notes = bullets(r.body);
+        var notes = bullets(r.body, r.html_url || ALL);
         // An unreleased section has no date, and neither has one the API sends without.
         var day = r.published_at ? new Date(r.published_at) : null;
         var dated = day && !isNaN(day.getTime()) ? when.format(day) : "";
@@ -871,7 +868,7 @@
           list.hidden = true;
         });
     },
-    { rootMargin: "200px" },
+    { rootMargin: "1200px" },
   ).observe(list);
 })();
 
@@ -888,9 +885,9 @@
         e.target.classList.add("in");
         self.unobserve(e.target);
       });
-      // Held until the element is properly in the frame, so it reads as arriving, not flickering.
+      // Early and quick: the words are there by the time the eye is.
     },
-    { rootMargin: "0px 0px -12% 0px", threshold: 0.1 },
+    { rootMargin: "0px 0px -4% 0px" },
   );
 
   // The text column is opened up so its lines move one at a time; a picture moves as one thing.
@@ -910,7 +907,7 @@
       var visual = el.matches(".full, .xform, .sheet, figure, img");
       el.setAttribute("data-rise", visual ? "visual" : "");
       // Capped: past half a dozen beats a stagger reads as lag.
-      el.style.setProperty("--rise-d", Math.min(i, 6) * 70 + "ms");
+      el.style.setProperty("--rise-d", Math.min(i, 5) * 30 + "ms");
       io.observe(el);
     });
   });
@@ -925,20 +922,17 @@
   if (!panel || !svg) return;
 
   var PAIRS = [
-    ["folder", "folders"],
-    ["name", "jack"],
     ["uri", "host"],
-    ["port", "rdp"],
     ["user", "who"],
+    ["port", "rdp"],
+    ["folder", "folders"],
   ];
   var NS = "http://www.w3.org/2000/svg";
   var slow = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var leads = [],
     loose = null,
     looseSocket = null,
-    plug = null,
-    timer = null,
-    playing = false;
+    plug = null;
 
   function pin(name) {
     return panel.querySelector('[data-pin="' + name + '"]');
@@ -950,14 +944,18 @@
     // The file's edge, not the row's: a lead has to arrive at the panel's border.
     var r = el.getBoundingClientRect(),
       f = el.closest(".file").getBoundingClientRect();
-    return { x: (right ? f.right : f.left) - p.left, y: r.top - p.top + r.height / 2 };
+    // The band rises in slightly scaled, and rects come scaled with it: back to layout pixels.
+    var k = p.width / panel.offsetWidth || 1;
+    return {
+      x: ((right ? f.right : f.left) - p.left) / k,
+      y: (r.top - p.top + r.height / 2) / k,
+    };
   }
 
-  // A real lead hangs: control points pulled past halfway so it leaves each socket horizontally,
-  // and the sag grows with the drop.
+  // A real lead hangs a little, and leaves each socket horizontally.
   function curve(a, b) {
     var pull = Math.max((b.x - a.x) * 0.55, 26);
-    var sag = Math.min(Math.abs(b.y - a.y) * 0.12 + 8, 26);
+    var sag = Math.min(Math.abs(b.y - a.y) * 0.12 + 4, 26);
     return (
       "M" +
       a.x +
@@ -989,6 +987,10 @@
       var a = socket(l.from, true),
         b = socket(l.to, false);
       l.path.setAttribute("d", curve(a, b));
+      l.pulse.setAttribute("d", curve(a, b));
+      // Page pixels, not the path's own box: a level lead has no height to run a gradient over.
+      fade.setAttribute("x1", a.x);
+      fade.setAttribute("x2", b.x);
       l.a.setAttribute("cx", a.x);
       l.a.setAttribute("cy", a.y);
       l.b.setAttribute("cx", b.x);
@@ -1003,7 +1005,7 @@
       var a = socket(pin("pass"), true);
       looseSocket.setAttribute("cx", a.x);
       looseSocket.setAttribute("cy", a.y);
-      var stop = { x: a.x + Math.min(panel.clientWidth * 0.16, 90), y: a.y + 34 };
+      var stop = { x: a.x + Math.min(panel.clientWidth * 0.16, 72), y: a.y + 14 };
       loose.setAttribute("d", curve(a, stop));
       plug.setAttribute("cx", stop.x);
       plug.setAttribute("cy", stop.y);
@@ -1013,19 +1015,38 @@
   function dot(cls) {
     var c = document.createElementNS(NS, "circle");
     c.setAttribute("class", cls);
-    c.setAttribute("r", "3.5");
+    c.setAttribute("r", "3");
     svg.appendChild(c);
     return c;
   }
 
-  PAIRS.forEach(function (p) {
+  // Grey where it leaves the old list, ours where it arrives.
+  svg.innerHTML =
+    '<linearGradient id="lead" gradientUnits="userSpaceOnUse"><stop class="s0" offset="0" />' +
+    '<stop class="s1" offset="1" /></linearGradient>';
+  var fade = svg.firstElementChild;
+
+  PAIRS.forEach(function (p, i) {
     var from = pin(p[0]),
       to = pin(p[1]);
     if (!from || !to) return;
     var path = document.createElementNS(NS, "path");
     path.setAttribute("class", "lead");
     svg.appendChild(path);
-    leads.push({ from: from, to: to, path: path, done: false, a: dot("socket"), b: dot("socket") });
+    var pulse = document.createElementNS(NS, "path");
+    pulse.setAttribute("class", "pulse");
+    pulse.setAttribute("pathLength", "100");
+    pulse.style.animationDelay = i * 0.35 + "s";
+    svg.appendChild(pulse);
+    leads.push({
+      from: from,
+      to: to,
+      path: path,
+      pulse: pulse,
+      done: false,
+      a: dot("socket"),
+      b: dot("socket end"),
+    });
   });
   if (pin("pass")) {
     loose = document.createElementNS(NS, "path");
@@ -1033,61 +1054,6 @@
     svg.appendChild(loose);
     looseSocket = dot("socket");
     plug = dot("plug");
-  }
-
-  function reset() {
-    leads.forEach(function (l) {
-      if (l.anim) l.anim.cancel();
-      l.anim = null;
-      l.done = false;
-      l.path.style.strokeDashoffset = l.len;
-      l.to.classList.remove("lit");
-      l.from.classList.remove("lit");
-      l.a.classList.remove("on");
-      l.b.classList.remove("on");
-    });
-  }
-
-  function later(fn, ms) {
-    timer = setTimeout(fn, ms);
-  }
-
-  // Pulled out the way they went in, a beat apart, before the panel starts over.
-  function unplug(then) {
-    var drawn = leads.filter(function (l) {
-      return l.done;
-    });
-    if (!drawn.length) {
-      reset();
-      then();
-      return;
-    }
-    drawn.forEach(function (l, i) {
-      l.to.classList.remove("lit");
-      l.b.classList.remove("on");
-      if (l.anim) l.anim.cancel();
-      l.path.style.strokeDashoffset = 0;
-      l.anim = l.path.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: l.len }], {
-        duration: 460,
-        delay: i * 60,
-        easing: "cubic-bezier(.6,0,.4,1)",
-        fill: "forwards",
-      });
-    });
-    later(
-      function () {
-        reset();
-        then();
-      },
-      460 + drawn.length * 60,
-    );
-  }
-
-  function restart() {
-    unplug(function () {
-      at = 0;
-      next();
-    });
   }
 
   // One lead drawn in, its far end lit when it arrives. Animated rather than transitioned: a
@@ -1102,23 +1068,17 @@
       fill: "forwards",
     });
     // Before the animation ends: that easing spends its last third crawling the final pixel.
-    return setTimeout(function () {
+    setTimeout(function () {
       l.to.classList.add("lit");
       l.b.classList.add("on");
       then();
-    }, 420);
+    }, 300);
   }
 
   var at = 0;
   function next() {
-    if (at >= leads.length) {
-      // A beat with the whole panel patched, then it starts over.
-      later(restart, 2600);
-      return;
-    }
-    timer = plugIn(leads[at++], function () {
-      later(next, 260);
-    });
+    if (at < leads.length) plugIn(leads[at++], next);
+    else panel.classList.add("live");
   }
 
   new ResizeObserver(draw).observe(panel);
@@ -1130,23 +1090,21 @@
       l.done = true;
       l.from.classList.add("lit");
       l.to.classList.add("lit");
+      l.a.classList.add("on");
+      l.b.classList.add("on");
     });
+    panel.classList.add("live");
     return;
   }
+  // Once, and it stays patched: a picture that keeps undoing itself says the wrong thing.
   new IntersectionObserver(
-    function (e) {
-      if (e[0].isIntersecting === playing) return;
-      playing = e[0].isIntersecting;
-      clearTimeout(timer);
-      if (playing) {
-        reset();
-        at = 0;
-        draw();
-        // A beat before the first lead, so the band has landed before a cable draws across it.
-        timer = setTimeout(next, 700);
-      } else reset();
+    function (e, self) {
+      if (!e[0].isIntersecting) return;
+      self.disconnect();
+      // A beat before the first lead, so the band has landed before a cable draws across it.
+      setTimeout(next, 500);
     },
-    { threshold: 0.25 },
+    { threshold: 0.4 },
   ).observe(panel);
 })();
 
