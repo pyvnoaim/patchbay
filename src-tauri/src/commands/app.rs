@@ -7,24 +7,32 @@
 //! window escapes them like any other outside text and Rust cuts them at 4000
 //! characters - `String::truncate` is bytes and panics mid-codepoint.
 //!
-//! The update check is ours, not the plugin's JS API - `update_check` /
-//! `update_install` / `update_restart` in `commands/app.rs`, so it needs no capability
-//! and the window only ever sees a version string. `boot.js` runs it once after the
-//! first paint and the offer is `#uptoast`, a pill at the foot of the window rather
-//! than a sheet: an update is news, not a question. It is the one floating thing that
-//! is *not* in `OVERLAYS()` - putting it there would make `modalOpen()` true and give a
-//! one-button pill the keyboard. `update_install` emits `update:progress` a whole
-//! percent at a time and the pill's own button is the bar, filled through `--p`; no
-//! percent yet means the pulse, which is also the answer for a server that sends no
-//! content-length. The install never restarts you - the new bundle is swapped in, the
-//! same button becomes `Restart`, and `update_restart` is the second click. A restart
-//! takes every live session with it, so it is never something a finished download does
-//! to you. Two ways to ask for one yourself - "Check for Updates…" in the macOS menu
-//! (which only emits `menu:check-update`; what a check *looks* like stays in the
-//! window) and the button in Settings ▸ Updates, where the answer also has to appear
-//! beside the button because the pill is behind that sheet. A check someone asked for
-//! answers either way; the launch one, gated on `check_updates` in `[settings]`, stays
-//! quiet unless there is something to install.
+//! The update check is ours, not the plugin's JS API, so it needs no capability and the
+//! window only ever sees a version string. It runs after the first paint and once a day
+//! after that, because this app is left open for weeks. `update_fetch` downloads, which
+//! is also where the signature is checked, and *holds* the bundle; nothing on disk
+//! changes yet. It goes in at one of two moments:
+//!
+//! - `quit`, silently, when the swap needs nobody's password (`swaps_quietly`).
+//! - `update_restart`, the pill's button, after the window has named what would close.
+//!
+//! Never at the end of a download. On Windows installing *is* exiting: the plugin starts
+//! the installer and calls `process::exit`, which skips `RunEvent::Exit`, so `shut` is
+//! also its `on_before_exit` hook or every `ssh -N -L` outlives us and keeps its port.
+//! That is why download and install are two steps on every platform.
+//!
+//! `auto_update` off in `[settings]` turns the quiet download into an Install button.
+//! `check_updates` off leaves only the checks someone asks for: "Check for Updates…" in
+//! the macOS menu (which only emits `menu:check-update`) and Settings ▸ Updates.
+//!
+//! The offer is `#uptoast`, a pill rather than a sheet: an update is news, not a
+//! question. It is the one floating thing that is *not* in `OVERLAYS()` - putting it
+//! there would make `modalOpen()` true and give a one-button pill the keyboard.
+//! `update:progress` is a whole percent at a time and the button is the bar; no percent
+//! yet means the pulse, which is also the answer for a server with no content-length.
+//!
+//! A release is urgent when a changelog bullet starts with `Security:`. It changes how
+//! loudly the pill speaks and nothing else, since the notes aren't signed.
 //!
 //! The disk image ejects itself, from `eject_install_image()` at startup: nothing in
 //! macOS ejects it when the drag finishes, and the app that came out of it is the only
@@ -39,7 +47,7 @@
 //! `deliver_link` resolves the name and emits `open:link`. macOS has no runtime
 //! registration, so testing a link there means a built bundle, never `tauri dev`.
 
-use super::load_jacks;
+use super::{blocking, load_jacks};
 use crate::rdp;
 use serde::Serialize;
 use tauri::Manager;
@@ -79,10 +87,68 @@ pub fn haptic() {
 }
 
 /// The close button is held by Rust and answered by the window, because only the
-/// window knows which tabs are still live. This is the answer.
+/// window knows which tabs are still live. This is the answer. An update already
+/// downloaded goes in on the way out; one that fails is offered again next launch.
 #[tauri::command]
-pub fn quit(app: tauri::AppHandle) {
+pub async fn quit(app: tauri::AppHandle) {
+    if swaps_quietly() {
+        let held = app.state::<Held>().0.lock().unwrap().take();
+        if let Some((update, bytes)) = held {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+            let _ = blocking(move || {
+                update
+                    .restart_after_install(false)
+                    .install(bytes)
+                    .map_err(|e| e.to_string())
+            })
+            .await;
+        }
+    }
     app.exit(0);
+}
+
+/// Everything that would outlive the process.
+pub fn shut(app: &tauri::AppHandle) {
+    app.state::<rdp::SharedTunnels>().close_all();
+    crate::sftp::close_all();
+    crate::presence::clear();
+}
+
+/// An update downloaded and verified, waiting for a quit or a restart.
+/// ponytail: held in memory, some 15 MB, because a file would have to be verified again
+/// before it is run. A temp file and a second check if that ever weighs.
+#[derive(Default)]
+pub struct Held(std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>);
+
+/// Whether quitting can put the update in without asking anyone. A .deb wants an
+/// administrator's password, and so does an app someone else put in /Applications: a
+/// password prompt out of an app that was just closed is one nobody should answer.
+fn swaps_quietly() -> bool {
+    if cfg!(debug_assertions) || cfg!(target_os = "linux") {
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // …/patchbay.app/Contents/MacOS/patchbay-app
+        let Ok(exe) = std::env::current_exe() else {
+            return false;
+        };
+        let Some(bundle) = exe.ancestors().nth(3) else {
+            return false;
+        };
+        let writable = |p: &std::path::Path| {
+            std::process::Command::new("/bin/test")
+                .arg("-w")
+                .arg(p)
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        writable(bundle) && bundle.parent().is_some_and(writable)
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
 }
 
 /// What the update pill offers.
@@ -92,45 +158,57 @@ pub struct Offer {
     /// The changelog section for that version. Not covered by the update signature,
     /// so the window escapes it like any outside text.
     notes: Option<String>,
+    urgent: bool,
 }
 
-/// The version waiting on the update endpoint, or `None` when this is the latest.
-/// The plugin verifies the signature against the public key in `tauri.conf.json`.
-#[tauri::command]
-pub async fn update_check(app: tauri::AppHandle) -> Result<Option<Offer>, String> {
+/// ponytail: the newest version's notes only, so a security fix two releases back goes
+/// unsaid to someone who skipped both. Carry it in latest.json if that happens.
+fn urgent(notes: &str) -> bool {
+    notes
+        .lines()
+        .any(|l| l.trim_start().starts_with("- Security:"))
+}
+
+async fn newer(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     use tauri_plugin_updater::UpdaterExt;
-    let found = app
-        .updater()
+    let h = app.clone();
+    app.updater_builder()
+        // Replaces the plugin's own hook, so its cleanup is repeated here.
+        .on_before_exit(move || {
+            shut(&h);
+            h.cleanup_before_exit();
+        })
+        .build()
         .map_err(|e| e.to_string())?
         .check()
         .await
-        .map_err(|e| e.to_string())?;
-    Ok(found.map(|u| Offer {
+        .map_err(|e| e.to_string())
+}
+
+/// The version waiting on the update endpoint, or `None` when this is the latest.
+#[tauri::command]
+pub async fn update_check(app: tauri::AppHandle) -> Result<Option<Offer>, String> {
+    Ok(newer(&app).await?.map(|u| Offer {
         version: u.version,
+        urgent: u.body.as_deref().is_some_and(urgent),
         // Characters, not bytes: `String::truncate` panics mid-codepoint.
         notes: u.body.map(|b| b.chars().take(4000).collect()),
     }))
 }
 
-/// Download and swap the bundle in. Never restarts: that is `update_restart`, a second
-/// click, because it takes every live session with it. Progress is emitted one whole
-/// percent at a time; a server with no content-length sends none.
+/// Download the update, check it against the public key in `tauri.conf.json` and hold it.
+/// Answers whether quitting will install it. Progress is emitted one whole percent at a
+/// time; a server with no content-length sends none.
 #[tauri::command]
-pub async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn update_fetch(app: tauri::AppHandle) -> Result<bool, String> {
     use tauri::Emitter;
-    use tauri_plugin_updater::UpdaterExt;
-    // Checked again rather than kept from `update_check`: an `Update` isn't `Send`.
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
-        .check()
-        .await
-        .map_err(|e| e.to_string())?
+    let update = newer(&app)
+        .await?
         .ok_or("that update is no longer offered")?;
     let feed = app.clone();
     let (mut got, mut last) = (0u64, 0u8);
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             move |chunk, total| {
                 got += chunk as u64;
                 let Some(total) = total.filter(|t| *t > 0) else {
@@ -146,17 +224,25 @@ pub async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
         )
         .await
         .map_err(|e| e.to_string())?;
-    Ok(())
+    *app.state::<Held>().0.lock().unwrap() = Some((update, bytes));
+    Ok(swaps_quietly())
 }
 
+/// Install what is held and start again. Takes every live session with it, so the window
+/// asks first. A failed install keeps the update, to be tried again.
 #[tauri::command]
-pub fn update_restart(app: tauri::AppHandle) {
-    // A restart is not `RunEvent::Exit`, so the tunnels are closed by hand or
-    // `ssh -N -L` outlives us and keeps the ports.
-    app.state::<rdp::SharedTunnels>().close_all();
-    crate::sftp::close_all();
-    crate::presence::clear();
-    app.restart();
+pub async fn update_restart(app: tauri::AppHandle) -> Result<(), String> {
+    let (update, bytes) = app
+        .state::<Held>()
+        .0
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("no update has been downloaded")?;
+    // Off the main thread: macOS may ask for a password, and that prompt runs there.
+    blocking(move || update.install(bytes).map_err(|e| e.to_string())).await?;
+    app.request_restart();
+    Ok(())
 }
 
 /// A link that arrived before the window was listening. macOS launches the app to
@@ -238,7 +324,17 @@ pub fn eject_install_image() {
 
 #[cfg(test)]
 mod tests {
-    use super::link_name;
+    use super::{link_name, urgent};
+
+    #[test]
+    fn only_a_security_bullet_makes_an_update_urgent() {
+        assert!(urgent(
+            "- Faster.\n- Security: a link could pass an option to ssh."
+        ));
+        assert!(!urgent(
+            "- Security keys work in more places.\n- Not Security: this."
+        ));
+    }
 
     /// A link is the one way into the app a web page can reach, so it may carry a
     /// device name and nothing that could dial a stranger's box.

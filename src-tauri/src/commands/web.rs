@@ -481,11 +481,24 @@ pub async fn webext_stop(app: tauri::AppHandle) -> Result<(), String> {
     on_main(&app, crate::webext::unload).await
 }
 
+/// How a press of the key ended, for the window to follow up.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum KeyPress {
+    Done,
+    /// Nothing was filled.
+    Missed,
+    /// The page's origin, which is not an address in the list.
+    Elsewhere(String),
+}
+
 /// The key button: a fill, or with `popup` Bitwarden itself. `id` is the web tab it
 /// sits on, or `None` for the toolbar's key, which is the vault rather than a page.
 /// The rect is the button's, so whatever Bitwarden shows hangs from it. A fill answers
 /// once it has landed, so the key can show it is working until then, and says whether
 /// it did: a miss is the window's to follow up, which knows if the tab is still in front.
+/// So is a page that has moved to an address outside the list.
 #[tauri::command]
 pub async fn webext_key(
     app: tauri::AppHandle,
@@ -495,27 +508,33 @@ pub async fn webext_key(
     width: f64,
     height: f64,
     popup: bool,
-) -> Result<bool, String> {
+) -> Result<KeyPress, String> {
     #[cfg(target_os = "macos")]
     {
+        use crate::webext::Pressed;
         let window = app.get_window("main").ok_or("the main window has gone")?;
         // The one moment it has to be the build on disk: the popup is read from there.
         if crate::webext::stale() {
             webext_start(app.clone()).await?;
         }
-        let landed = on_main(&app, move || {
+        let pressed = on_main(&app, move || {
             let view = window.ns_view().map_err(|e| e.to_string())?;
             crate::webext::key(view, id, (x, y, width, height), popup)
         })
         .await?;
-        let Some(landed) = landed else {
-            return Ok(true);
+        let landed = match pressed {
+            Pressed::Popup => return Ok(KeyPress::Done),
+            Pressed::Elsewhere(origin) => return Ok(KeyPress::Elsewhere(origin)),
+            Pressed::Filling(landed) => landed,
         };
         // The page gives up at 5 s; this only outlasts a page that never answers.
         blocking(move || {
-            Ok(landed
-                .recv_timeout(std::time::Duration::from_secs(9))
-                .unwrap_or(false))
+            Ok(
+                match landed.recv_timeout(std::time::Duration::from_secs(9)) {
+                    Ok(true) => KeyPress::Done,
+                    _ => KeyPress::Missed,
+                },
+            )
         })
         .await
     }

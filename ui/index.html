@@ -79,6 +79,31 @@
             <div class="d-body" id="d-body"></div>
           </aside>
         </div>
+
+        <!-- News, not questions: they float over the list, take no keyboard, and are not in OVERLAYS().
+       Messages are flash()'s own pills, stacked above these, so one never takes another's button. -->
+        <!-- Polite: a pill is news, never an interruption of what is being read. -->
+        <div id="notices" aria-live="polite">
+          <!-- Shown once per launch when a previous install left `~/.ssh/patchbay.conf` or the Include line. -->
+          <div id="ssh-leftover" class="pill" role="status" hidden>
+            <div class="pill-row">
+              <span id="sl-text"></span>
+              <button type="button" id="sl-more" class="quiet">Show</button>
+              <button type="button" id="sl-clean" class="primary">Remove</button>
+              <button type="button" id="sl-close" class="x" aria-label="Dismiss"></button>
+            </div>
+            <div id="sl-list" hidden></div>
+          </div>
+          <div id="uptoast" class="pill" role="status" hidden>
+            <div class="pill-row">
+              <span id="up-text"></span>
+              <button type="button" id="up-more" class="quiet" hidden>What’s new</button>
+              <button type="button" id="up-install" class="primary">Install</button>
+              <button type="button" id="up-close" class="x" aria-label="Dismiss"></button>
+            </div>
+            <div id="up-notes" hidden></div>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -410,22 +435,45 @@
             </section>
 
             <section class="pane" data-pane="team" hidden>
-              <div class="d-sec">One shared list</div>
-              <div class="f-pick">
-                <label class="f"
-                  ><span>Shared list</span
-                  ><input name="list" spellcheck="false" placeholder="/Volumes/team/patchbay.toml"
-                /></label>
-                <button type="button" class="ghost" id="new-list"></button>
-                <button type="button" class="ghost" id="pick-list"></button>
+              <div class="d-sec">Team</div>
+              <div class="setgroup" id="team-now" hidden>
+                <div class="setrow filerow">
+                  <i class="filemark" data-icon="users"></i>
+                  <span
+                    ><b id="team-name"></b><span class="list-where" id="list-where"></span
+                    ><span id="team-count"></span
+                  ></span>
+                  <button type="button" class="ghost" id="team-reveal"></button>
+                </div>
+                <div class="setrow" id="team-dupes" hidden>
+                  <span id="team-own"></span>
+                  <button type="button" class="ghost" id="team-copies"></button>
+                </div>
               </div>
-              <p class="page-note list-where" id="list-where" hidden></p>
+              <div class="setlabel" id="team-switch"></div>
+              <div class="setgroup">
+                <div class="setrow">
+                  <span><b>Start one</b>Pick a folder your colleagues can open too.</span>
+                  <button type="button" class="ghost" id="new-list"></button>
+                </div>
+                <div class="setrow">
+                  <span><b>Join one</b>Open the patchbay.toml a colleague made.</span>
+                  <button type="button" class="ghost" id="pick-list"></button>
+                </div>
+                <label class="setrow pathrow">
+                  <b>Path</b>
+                  <span class="f"
+                    ><input
+                      name="list"
+                      spellcheck="false"
+                      placeholder="/Volumes/team/patchbay.toml"
+                  /></span>
+                </label>
+              </div>
               <p class="page-note">
-                New… starts one, Open… joins one. No passwords in it. Colleagues see what you are
-                connected to.
+                Empty the path to leave the list. It holds no passwords, colleagues see what you are
+                connected to, and your own devices stay on this machine.
               </p>
-              <p class="page-note" id="team-own" hidden></p>
-              <button type="button" class="ghost" id="team-copies" hidden></button>
             </section>
 
             <section class="pane" data-pane="appearance" hidden>
@@ -433,23 +481,33 @@
               <div class="setgroup">
                 <div class="setrow">
                   <span><b>Theme</b></span>
-                  <label class="f"
-                    ><select name="theme" aria-label="Theme">
-                      <option value="system">Follow the system</option>
-                      <option value="light">Light</option>
-                      <option value="dark">Dark</option>
-                    </select></label
-                  >
+                  <div class="seg themeseg" role="radiogroup" aria-label="Theme">
+                    <label class="seg-opt"
+                      ><input type="radio" name="theme" value="system" /><span>System</span></label
+                    >
+                    <label class="seg-opt"
+                      ><input type="radio" name="theme" value="light" /><span>Light</span></label
+                    >
+                    <label class="seg-opt"
+                      ><input type="radio" name="theme" value="dark" /><span>Dark</span></label
+                    >
+                  </div>
                 </div>
                 <div class="setrow">
                   <span><b>Terminal font size</b></span>
-                  <label class="f"
-                    ><input
+                  <div class="stepper">
+                    <button type="button" id="font-less" aria-label="Smaller">−</button>
+                    <input
                       name="font_size"
                       inputmode="decimal"
                       placeholder="12.5"
                       aria-label="Terminal font size"
-                  /></label>
+                    />
+                    <button type="button" id="font-more" aria-label="Larger">+</button>
+                  </div>
+                </div>
+                <div class="fontshow" id="fontshow" aria-hidden="true">
+                  <span><i>anna@web-01</i>:<b>~</b>$ uptime -p</span>
                 </div>
                 <label class="opt"
                   ><input type="checkbox" name="os_colors" />
@@ -526,61 +584,83 @@
                 <label class="opt"
                   ><input type="checkbox" name="check_updates" />
                   <span
-                    ><b>Check on launch</b> Turn it off and the button above becomes the only
-                    check.</span
+                    ><b>Check every day</b> At launch and once a day. Off, the button above is the
+                    only check.</span
+                  ></label
+                >
+                <label class="opt"
+                  ><input type="checkbox" name="auto_update" />
+                  <span
+                    ><b>Download by itself</b> Ready when you are, and never restarts you. Off,
+                    nothing installs until you say so.</span
                   ></label
                 >
               </div>
               <p class="page-note">
-                patchbay's only outbound request. What comes back is verified against a key built
-                into this app, and nothing installs until you say so.
+                Updates are patchbay's only outbound requests. What comes back is verified against a
+                key built into this app.
               </p>
             </section>
 
             <section class="pane" data-pane="licence" hidden>
               <div class="d-sec">Licence</div>
-              <div class="setgroup">
-                <div class="setrow">
-                  <span><b id="lic-state">Free for you</b><span id="lic-said"></span></span>
-                  <button type="button" class="ghost" id="lic-remove" hidden></button>
+              <div class="liccard" id="lic-card">
+                <span class="lic-seal" id="lic-seal"></span>
+                <div class="lic-top">
+                  <span id="lic-plan"></span><span class="lic-pill" id="lic-pill"></span>
                 </div>
+                <div class="lic-name" id="lic-state"></div>
+                <div class="lic-said" id="lic-said" role="status"></div>
+              </div>
+              <details class="setgroup licadd" id="lic-add" hidden>
+                <summary id="lic-open"></summary>
                 <!-- A textarea, so Enter is a newline in the paste and never closes Settings. -->
-                <div class="licrow" id="lic-add" hidden>
+                <div class="licrow">
                   <label class="f">
                     <textarea
                       id="lic-text"
                       rows="4"
                       spellcheck="false"
                       autocomplete="off"
-                      aria-label="Company licence"
+                      aria-label="Team licence"
                       placeholder="Paste the licence from your receipt"
                     ></textarea>
                   </label>
+                  <div class="lic-err" id="lic-err" role="alert"></div>
                   <div class="licfoot">
                     <span>The whole block, the <code>--</code> line and all.</span>
+                    <button type="button" class="ghost" id="lic-remove" hidden></button>
                     <button type="button" class="primary" id="lic-save" disabled></button>
                   </div>
                 </div>
-              </div>
+              </details>
               <p class="page-note">
-                Free for one person. A team's shared list needs a company licence, €249 a year for
-                any size, checked here and never sent anywhere.<span id="lic-free">
-                  None is needed until they go on sale.</span
-                >
+                Free for one person. A team's shared list needs a team licence, €48 per person a
+                year and never more than €990 per company, checked here and never sent anywhere.
               </p>
             </section>
 
             <section class="pane" data-pane="config" hidden>
               <div class="d-sec">Config file</div>
-              <p class="page-note">
-                The devices are in this file. It's plain TOML: edit it by hand whenever you prefer,
-                patchbay keeps your comments and formatting.
-              </p>
-              <div class="mono" id="cfgpath"></div>
-              <p class="page-note" id="cfg-own" hidden></p>
-              <div class="btns">
-                <button type="button" class="ghost" id="page-openconfig"></button>
+              <div class="setgroup">
+                <div class="setrow filerow">
+                  <i class="filemark" id="cfg-mark"></i>
+                  <span><b id="cfg-name"></b><span class="filepath" id="cfgpath"></span></span>
+                  <button type="button" class="ghost" id="page-openconfig"></button>
+                </div>
+                <div class="setrow filerow" id="cfg-own" hidden>
+                  <i class="filemark" data-icon="user"></i>
+                  <span
+                    ><b>Your devices, settings and colours</b
+                    ><span class="filepath" id="ownpath"></span
+                  ></span>
+                  <button type="button" class="ghost" id="page-openown"></button>
+                </div>
               </div>
+              <p class="page-note">
+                Plain TOML. Edit it by hand whenever you like: patchbay keeps your comments and
+                formatting.
+              </p>
             </section>
 
             <!-- Filled by openSettings: the labels read ⌘ or Ctrl off the platform. -->
@@ -698,31 +778,6 @@
         </div>
         <div id="presults" role="listbox" aria-label="Devices"></div>
         <div class="pal-foot" id="pfoot" aria-hidden="true"></div>
-      </div>
-    </div>
-
-    <!-- News, not questions: they float over the list, take no keyboard, and are not in OVERLAYS().
-       Messages are flash()'s own pills, stacked above these, so one never takes another's button. -->
-    <!-- Polite: a pill is news, never an interruption of what is being read. -->
-    <div id="notices" aria-live="polite">
-      <!-- Shown once per launch when a previous install left `~/.ssh/patchbay.conf` or the Include line. -->
-      <div id="ssh-leftover" class="pill" role="status" hidden>
-        <div class="pill-row">
-          <span id="sl-text"></span>
-          <button type="button" id="sl-more" class="quiet">Show</button>
-          <button type="button" id="sl-clean" class="primary">Remove</button>
-          <button type="button" id="sl-close" class="x" aria-label="Dismiss"></button>
-        </div>
-        <div id="sl-list" hidden></div>
-      </div>
-      <div id="uptoast" class="pill" role="status" hidden>
-        <div class="pill-row">
-          <span id="up-text"></span>
-          <button type="button" id="up-more" class="quiet" hidden>What’s new</button>
-          <button type="button" id="up-install" class="primary">Install</button>
-          <button type="button" id="up-close" class="x" aria-label="Dismiss"></button>
-        </div>
-        <div id="up-notes" hidden></div>
       </div>
     </div>
 

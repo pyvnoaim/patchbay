@@ -16,8 +16,9 @@
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono",
     monospace;
   --fg: #f0f0f4;
-  --fg-dim: #9c9ca8;
-  --fg-faint: #6d6d78;
+  /* Read on the vibrancy, which comes out near #4a4a4a, not on --bg: 4.5:1 and 3:1 there. */
+  --fg-dim: #bdbdc7;
+  --fg-faint: #a2a2ad;
   --accent: #4f9dfd;
   --accent-deep: #3d7fe8; /* the foot of the primary button's gradient */
   --up: #43c463;
@@ -26,6 +27,8 @@
   /* Both gradients stay saturated in either theme, so the text on them doesn't flip. */
   --on-accent: #fff;
   --panel: rgba(28, 28, 32, 0.72);
+  /* Opaque: a form is read closely, and the page behind it showed through between the fields. */
+  --sheet: #1e1e22;
   --row: rgba(255, 255, 255, 0.06);
   --row-hover: rgba(255, 255, 255, 0.08);
   --line: rgba(255, 255, 255, 0.1);
@@ -82,6 +85,7 @@
   --down: #d63c3c;
   --down-deep: #b52d2d;
   --panel: rgba(255, 255, 255, 0.72);
+  --sheet: #fbfbfd;
   --row: rgba(0, 0, 0, 0.05);
   --row-hover: rgba(0, 0, 0, 0.07);
   --line: rgba(0, 0, 0, 0.1);
@@ -227,14 +231,15 @@ body[data-os="macos"] {
   }
 }
 /* ── tabs & sessions ───────────────────────────────────────── */
-/* 10px sides: a 32px tab in a 52px bar leaves 10px above and below, and the sides match.
+/* The sides put the back arrow and the last button's label on the page's own 36px margins,
+   less the empty space inside each button.
    No rule under it: the panes below sit on their own surfaces, which is the edge. */
 .tabs {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: none;
-  padding: 0 10px;
+  padding: 0 26px 0 22px;
   height: 52px;
 }
 .tabstrip {
@@ -366,6 +371,13 @@ body:not([data-os="macos"]) .tabs {
 .tab .x .i {
   width: 11px;
   height: 11px;
+}
+/* Bitwarden's count of logins for the page. */
+.tab .x[data-bw] b {
+  margin: 0 2px 0 3px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 11px;
 }
 .tab .dot {
   width: 6px;
@@ -868,8 +880,12 @@ body:not([data-os="macos"]) #side .drag {
 #tree {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 8px 10px;
+  /* The right side is the scrollbar's: macOS draws it over the list, 12px wide under the pointer. */
+  padding: 8px 13px 20px 8px;
   scrollbar-width: thin;
+  /* Rows fade out above the foot instead of meeting a rule: sidebar and page share one ground,
+     so a line stopped in mid-air. The last row clears the fade by the bottom padding. */
+  mask-image: linear-gradient(to top, transparent, #000 20px);
 }
 /* Rounded rows back to back read as one pill; in the map a .jack can back onto a .hop. */
 .group + .group,
@@ -1000,6 +1016,7 @@ body.dragging * {
 /* No ground and no seam of its own: the whole window shows macOS vibrancy (--bg elsewhere),
    so sidebar and top bar are one surface. The cards draw their own edge, the grip shows on hover. */
 #mid {
+  position: relative; /* #notices hangs off it */
   /* Without min-height the column grows past the window and #list never scrolls. */
   display: flex;
   flex-direction: column;
@@ -1044,7 +1061,7 @@ body.dragging * {
   padding: 8px;
   scrollbar-width: thin;
 }
-/* Bulk actions for marked rows. Same shape as #find and #uptoast, so the floating pills read as one family. */
+/* Bulk actions for marked rows. Same shape as #find and .pill, so everything that floats reads as one family. */
 #browse {
   position: relative;
 }
@@ -1059,9 +1076,10 @@ body.dragging * {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  /* Held to 1040px and centred: wider, the actions would float across the pane from the
-     name they act on, and pinned left a wide window was an empty band on one side. */
-  padding: 30px max(36px, calc((100% - 1040px) / 2)) 36px;
+  /* Held and centred: wider, the actions would float across the pane from the name they act
+     on, and pinned left a wide window was an empty band on one side. One width for a device
+     and a folder, or the title jumps sideways between them. */
+  padding: 30px max(36px, calc((100% - 1140px) / 2)) 36px;
 }
 /* Room under the last card for the dock, only while it floats there. */
 #browse:has(#dock:not([hidden])) #wide {
@@ -1241,11 +1259,6 @@ body.dragging * {
 #wide .d-card:nth-child(odd of .d-card:not(.span)):is(:last-child, :has(+ .d-card.span)) {
   grid-column: 1 / -1;
 }
-/* A folder's overview is wider than a device's, for the list beside the rail, but held and
-   centred the same way. */
-#wide:has(.fo) {
-  padding-inline: max(36px, calc((100% - 1240px) / 2));
-}
 /* A snippet in Settings: its name, the line it types, where it is kept. */
 .snip-row {
   display: grid;
@@ -1390,8 +1403,8 @@ button.linkish:hover {
   display: flex;
   align-items: center;
   gap: 3px;
-  /* The context menu's shape: 12px outside, 7px on the buttons, so the rounding stays concentric. */
-  padding: 7px;
+  /* Every bar that floats: 12px outside, 6px in, 6px on the buttons, so the corners are concentric. */
+  padding: 6px;
   border-radius: var(--r-lg);
   /* Capped by #browse, not the viewport, and scrolls rather than clips, so the last button stays reachable. */
   max-width: calc(100% - 24px);
@@ -1439,7 +1452,7 @@ button.linkish:hover {
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background-color: transparent;
   background-image: none;
   color: var(--fg-dim);
@@ -2450,7 +2463,7 @@ button.ghost {
 }
 
 /* ── sidebar footer ────────────────────────────────────────── */
-/* The foot: making a device, a folder, the theme, the settings. A rule above it, every
+/* The foot: making a device, a folder, the theme, the settings. Every
    control framed, the one that makes something widest. */
 .side-foot {
   display: flex;
@@ -2458,7 +2471,6 @@ button.ghost {
   align-items: center;
   gap: 4px;
   padding: 10px 8px;
-  border-top: 1px solid var(--line);
   container-type: inline-size;
 }
 .side-foot .flat {
@@ -2571,9 +2583,9 @@ button.flat:hover {
   background: var(--panel);
   backdrop-filter: blur(28px);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  padding: 5px;
+  padding: 6px;
 }
 .ctx-item {
   display: flex;
@@ -2702,8 +2714,7 @@ button.flat:hover {
   max-height: 82vh;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  backdrop-filter: blur(28px);
+  background: var(--sheet);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
@@ -3207,12 +3218,18 @@ button.ghost.danger:hover {
 .fo-row:hover {
   background: var(--row);
 }
-.fo-row > .primary {
+/* Quiet until its row is pointed at: a solid button per device outshouts the names. */
+.fo-row > .fo-go {
   flex: none;
   min-width: 104px;
   height: 28px;
   padding: 0 12px;
   font-size: 12px;
+}
+.fo-row:hover > .fo-go,
+.fo-row > .fo-go:focus-visible {
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  color: var(--on-accent);
 }
 .tile {
   flex: 1;
@@ -3521,8 +3538,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 6px 5px 10px;
-  border-radius: var(--r-md);
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--r-lg);
   background: var(--panel);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
@@ -3554,6 +3571,9 @@ button:disabled {
   flex: none;
   color: var(--fg-faint);
   font-size: 11.5px;
+}
+#find .flat {
+  border-radius: var(--r-sm);
 }
 #find .flat .i {
   width: 14px;
@@ -3763,15 +3783,169 @@ button:disabled {
   color: var(--fg-faint);
   font-size: 11.5px;
 }
-/* A pasted licence: the box, then what to paste and the button that takes it. */
+/* A file, said by what is in it: a mark, a name, and the path small underneath. */
+.filemark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.filemark .i {
+  width: 18px;
+  height: 18px;
+}
+.filepath {
+  display: block;
+  font: 11.5px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.filerow .list-where {
+  margin: 0;
+}
+.filerow .list-where span:last-child {
+  color: inherit;
+}
+#team-count {
+  color: var(--fg-faint);
+}
+/* Straight under the title, the title has made the gap. */
+#team-now[hidden] + .setlabel {
+  margin-top: 0;
+}
+.pathrow b {
+  margin: 0;
+  font-size: 12.5px;
+}
+.setrow.pathrow > .f {
+  flex: 1;
+  width: auto;
+}
+/* The licence as the thing you hold: whose it is, large, and how it stands. The light falls
+   from the seal's corner, in the colour of its standing. */
+.liccard {
+  --tone: var(--fg-dim);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 172px;
+  padding: 18px 20px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(
+      120% 140% at 100% 0%,
+      color-mix(in srgb, var(--tone) 22%, transparent),
+      transparent 60%
+    ),
+    var(--card);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 26%, var(--card-edge)),
+    var(--card-lift);
+  overflow: hidden;
+}
+.liccard[data-state="licensed"],
+.liccard[data-state="free"] {
+  --tone: var(--accent);
+}
+.liccard[data-state="grace"] {
+  --tone: var(--a-yellow);
+}
+.liccard[data-state="ended"],
+.liccard[data-state="missing"] {
+  --tone: var(--down);
+}
+/* The seal, large and faint in the corner: decoration, so it takes no clicks and no words. */
+.lic-seal {
+  position: absolute;
+  top: -26px;
+  right: -22px;
+  color: var(--tone);
+  opacity: 0.13;
+  pointer-events: none;
+}
+.lic-seal .i {
+  display: block;
+  width: 168px;
+  height: 168px;
+  stroke-width: 0.6;
+}
+.lic-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+.lic-pill {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.lic-name {
+  margin-top: auto;
+  padding-top: 28px;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.lic-said {
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-dim);
+}
+/* Pasting one is done once a year, so it waits behind its own line. */
+.licadd {
+  margin-top: 12px;
+}
+.licadd > .licrow {
+  border-top: 0;
+}
+.licadd summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  font-size: 12.5px;
+  font-weight: 550;
+  list-style: none;
+}
+.licadd summary::-webkit-details-marker {
+  display: none;
+}
+.licadd summary .i {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-faint);
+  transition: transform 0.12s ease;
+}
+.licadd[open] summary .i {
+  transform: rotate(90deg);
+}
 .licrow {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 0 12px 12px;
 }
 .licrow textarea {
-  min-height: 84px;
+  height: 96px;
+  resize: none;
+}
+.lic-err:not(:empty) {
+  font-size: 12px;
+  color: var(--down);
 }
 .licfoot {
   display: flex;
@@ -4088,52 +4262,120 @@ button:disabled {
   flex-wrap: wrap;
   gap: 6px;
 }
+/* The whole chip is the colour well: the input lies over it, unseen, so the mark is the one
+   place the colour shows. */
 .sw {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   position: relative;
-  padding: 3px 8px 3px 4px;
+  height: var(--h-small);
+  padding: 0 11px 0 9px;
   border-radius: var(--r-pill);
   background: var(--row);
   color: var(--fg-dim);
-  font-size: 11.5px;
+  font-size: 12px;
+}
+.sw:hover {
+  background: var(--row-hover);
+  color: var(--fg);
+}
+.sw:has(input:focus-visible) {
+  outline: 1.5px solid var(--accent);
 }
 .sw input[type="color"] {
-  width: 18px;
-  height: 18px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: none;
+  opacity: 0;
   cursor: pointer;
-  flex: none;
-}
-.sw input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-.sw input[type="color"]::-webkit-color-swatch {
-  border: 1px solid var(--line);
-  border-radius: 50%;
 }
 .sw .mark {
   display: flex;
 }
 .sw .mark .i {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
+/* Above the input, or the click that resets would open the picker. */
 .sw .reset {
+  position: relative;
   display: flex;
-  opacity: 0.5;
-  margin-left: 1px;
+  flex: none;
+  margin-right: -4px;
+  padding: 3px;
+  border-radius: 50%;
+  background: none;
+  color: var(--fg-faint);
 }
 .sw .reset:hover {
-  opacity: 1;
+  color: var(--fg);
 }
 .sw .reset .i {
   width: 10px;
   height: 10px;
+}
+.themeseg {
+  flex: none;
+  width: 230px;
+}
+.stepper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--h-control);
+  border-radius: var(--r-md);
+  background: var(--row);
+}
+.stepper button {
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 15px;
+}
+.stepper button:hover {
+  background: var(--row-hover);
+  color: var(--fg);
+}
+.stepper input {
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+.stepper input:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* A prompt at the size chosen, held to one height so the rows below don't move. */
+.fontshow {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  background: var(--well);
+  font-family: var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fontshow i {
+  font-style: normal;
+  color: var(--a-green);
+}
+.fontshow b {
+  font-weight: inherit;
+  color: var(--a-blue);
 }
 
 /* First run: no devices yet. What is already on this machine first, then the other ways in. */
@@ -4647,7 +4889,8 @@ button:disabled {
    News, not questions. Deliberately not in OVERLAYS(): listing them makes modalOpen() true and
    hands every chord to a thing with one button. Under every overlay, and can land under a web tab. */
 #notices {
-  position: fixed;
+  /* In #mid, so centred on the pane rather than on the window with the sidebar in it. */
+  position: absolute;
   z-index: 9;
   left: 50%;
   bottom: 20px;
@@ -4656,16 +4899,18 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 40px);
 }
 .pill {
-  max-width: min(520px, calc(100vw - 40px));
+  max-width: min(520px, 100%);
   padding: 6px 6px 6px 14px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-lg);
   background: var(--panel);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
   border: 1px solid var(--line);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   font-size: 12.5px;
   white-space: nowrap;
   animation: up-in 0.3s backwards cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -4677,11 +4922,6 @@ body.intro #uptoast {
 /* What went wrong is not the same news as a new version. */
 .msg.bad .msg-text {
   color: var(--down);
-}
-/* One line is a pill like the update offer; once it wraps, a 999px radius around two lines
-   clips them, so flash() marks it. */
-.msg.wrapped {
-  border-radius: var(--r-xl);
 }
 .msg-text {
   white-space: normal;
@@ -4697,14 +4937,8 @@ body.intro #uptoast {
 .msg-text {
   flex: 1 1 auto;
 }
-/* Open, a 999px radius around a paragraph clips the first and last line. */
-#uptoast.open {
-  border-radius: var(--r-xl);
-  padding-bottom: 10px;
-}
-/* The ssh-config leftover pill shares the update pill's shape. */
+#uptoast.open,
 #ssh-leftover.open {
-  border-radius: var(--r-xl);
   padding-bottom: 10px;
 }
 #ssh-leftover .quiet {
@@ -4715,11 +4949,6 @@ body.intro #uptoast {
 #ssh-leftover .quiet:hover {
   color: var(--fg);
   background: var(--row-hover);
-}
-#ssh-leftover .primary {
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  font-size: 12px;
 }
 #sl-list {
   margin: 8px 4px 0 0;
@@ -4791,14 +5020,16 @@ body.intro #uptoast {
 .pill button {
   flex: none;
 }
-#uptoast .primary,
-.msg .primary {
+#uptoast.urgent #up-text {
+  color: var(--down);
+}
+.pill .primary {
   padding: 5px 12px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   font-size: 12px;
 }
 /* Downloading: the button is its own progress bar, filled through --p. background-size rather
-   than a child, so the fill is clipped by the pill's radius. */
+   than a child, so the fill is clipped by the button's radius. */
 #uptoast.busy .primary {
   background: var(--row);
   background-image: linear-gradient(90deg, var(--accent), var(--accent-deep));
@@ -4827,12 +5058,12 @@ body.intro #uptoast {
     filter: brightness(1.25);
   }
 }
-/* Sized rather than padded, so the circle is a circle whatever sits inside it. */
+/* Sized rather than padded, so it is square whatever sits inside it. */
 .pill .x {
-  width: 23px;
-  height: 23px;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-sm);
   background: transparent;
   opacity: 0.5;
 }

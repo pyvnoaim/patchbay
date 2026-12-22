@@ -123,6 +123,7 @@ fn main() {
         .manage(rdp_session::Shared::default())
         .manage(vnc_session::Shared::default())
         .manage(app::PendingLink::default())
+        .manage(app::Held::default())
         .manage(Parked::default())
         .channel_interceptor(|webview, callback, index, body| {
             intercept(webview, callback.0, index, body)
@@ -184,6 +185,7 @@ fn main() {
             jacks::delete_jack,
             jacks::restore_jack,
             jacks::set_folders,
+            jacks::set_url,
             jacks::rename_group,
             jacks::delete_group,
             jacks::notes,
@@ -258,7 +260,7 @@ fn main() {
             app::haptic,
             app::attention,
             app::update_check,
-            app::update_install,
+            app::update_fetch,
             app::update_restart,
             app::quit,
             app::take_link,
@@ -269,9 +271,7 @@ fn main() {
             // `ssh -N -L` has no parent to hang up on; without this a tunnel outlives
             // the window and keeps its port.
             if matches!(event, tauri::RunEvent::Exit) {
-                handle.state::<rdp::SharedTunnels>().close_all();
-                sftp::close_all();
-                presence::clear();
+                app::shut(handle);
             }
         });
 }

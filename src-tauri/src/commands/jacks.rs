@@ -170,15 +170,13 @@ pub async fn jacks() -> Result<Listing, String> {
             jacks,
             mut sources,
             away,
+            own,
+            team,
         } = load_all()?;
         sync_ssh_config(&jacks);
         let shared = patchbay::list();
-        let own = config::stamps_at(&patchbay::config_path(), "jack");
-        // An away list has no rows to stamp, so its path is never asked for.
-        let team = match &shared {
-            Some(p) if away.is_none() => config::stamps_at(p, "jack"),
-            _ => Default::default(),
-        };
+        let own = config::stamps(&own, "jack");
+        let team = config::stamps(&team, "jack");
         let views = jacks
             .iter()
             .map(|(name, j)| {
@@ -625,6 +623,16 @@ pub async fn set_folders(name: String, folders: Vec<String>) -> Result<(), Strin
     .await
 }
 
+/// The address a device's page really has, from the offer the Bitwarden key makes.
+#[tauri::command]
+pub async fn set_url(name: String, url: String) -> Result<(), String> {
+    blocking(move || {
+        let (file, key) = file_for(&name)?;
+        config::set_url_at(&file, &key, &url)
+    })
+    .await
+}
+
 /// What is written about folders, by folder path: the note, and the settings the folder
 /// lends its devices. Each vault has its own tree, so each has its own.
 #[tauri::command]
@@ -731,7 +739,7 @@ pub async fn snippets() -> Result<Snippets, String> {
                 ));
             out.refused.extend(refused);
             out.stamps
-                .insert(vault.unwrap_or("team"), config::snippets_stamp_at(&file));
+                .insert(vault.unwrap_or("team"), config::snippets_stamp(&src));
         };
         if patchbay::list().is_none() {
             read(list_file()?, None);

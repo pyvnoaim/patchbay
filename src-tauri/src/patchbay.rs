@@ -403,16 +403,19 @@ fn raw_hop(from: &str, j: &Jack, h: String) -> Result<String, String> {
 /// A missing file is an empty list (a first run), not an error. A file that won't parse
 /// still is one.
 pub fn load(path: &Path) -> Result<Jacks, String> {
-    load_all(path).map(|(jacks, _)| jacks)
+    load_all(path).map(|(jacks, ..)| jacks)
 }
 
-pub fn load_all(path: &Path) -> Result<(Jacks, Sources), String> {
+/// With the text it was parsed from, for whoever stamps it: a second read can already be
+/// someone else's save, and its stamp on the old rows would let an edit undo that save.
+pub fn load_all(path: &Path) -> Result<(Jacks, Sources, String), String> {
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    parse_all(&src).map_err(|e| format!("{}: {e}", path.display()))
+    let (jacks, sources) = parse_all(&src).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((jacks, sources, src))
 }
 
 pub fn spec(j: &Jack) -> String {

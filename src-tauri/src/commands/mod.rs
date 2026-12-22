@@ -109,34 +109,42 @@ pub struct Loaded {
     pub jacks: patchbay::Jacks,
     pub sources: patchbay::Sources,
     pub away: Option<String>,
+    /// Each file as it was parsed, for its stamps. `team` is empty with one file or an
+    /// away list.
+    pub own: String,
+    pub team: String,
 }
 
 pub fn load_all() -> Result<Loaded, String> {
     let own = patchbay::config_path();
     if patchbay::list().is_none() {
-        let (jacks, sources) = patchbay::load_all(&own)?;
+        let (jacks, sources, own) = patchbay::load_all(&own)?;
         return Ok(Loaded {
             jacks,
             sources,
             away: None,
+            own,
+            team: String::new(),
         });
     }
-    let (mine, said) = patchbay::load_all(&own)?;
+    let (mine, said, own) = patchbay::load_all(&own)?;
     let mut sources: patchbay::Sources = said
         .into_iter()
         .map(|(k, v)| (format!("{}{k}", patchbay::MINE), v))
         .collect();
-    let (team, away) = match list_file().and_then(|p| patchbay::load_all(&p)) {
-        Ok((jacks, theirs)) => {
-            sources.extend(theirs);
-            (Some(jacks), None)
+    let (team, away, theirs) = match list_file().and_then(|p| patchbay::load_all(&p)) {
+        Ok((jacks, said, src)) => {
+            sources.extend(said);
+            (Some(jacks), None, src)
         }
-        Err(e) => (None, Some(e)),
+        Err(e) => (None, Some(e), String::new()),
     };
     Ok(Loaded {
         jacks: patchbay::merge(team, mine),
         sources,
         away,
+        own,
+        team: theirs,
     })
 }
 

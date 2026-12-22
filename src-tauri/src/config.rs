@@ -92,9 +92,12 @@ pub fn stamps(src: &str, under: &str) -> std::collections::HashMap<String, Strin
 
 /// The `[snippet]` table as read, stamped the way `[defaults]` is: missing is empty.
 pub fn snippets_stamp_at(file: &Path) -> String {
-    std::fs::read_to_string(file)
+    snippets_stamp(&std::fs::read_to_string(file).unwrap_or_default())
+}
+
+pub fn snippets_stamp(src: &str) -> String {
+    src.parse::<DocumentMut>()
         .ok()
-        .and_then(|s| s.parse::<DocumentMut>().ok())
         .and_then(|doc| doc.get("snippet").map(stamp_of))
         .unwrap_or_default()
 }
@@ -901,6 +904,20 @@ pub fn set_folders_at(path: &Path, name: &str, folders: &[String]) -> Result<(),
     write_doc(path, &doc, was.as_deref())
 }
 
+/// Only the `url`, for a device whose page turned out to live at another address.
+pub fn set_url_at(path: &Path, name: &str, url: &str) -> Result<(), String> {
+    if !crate::patchbay::is_web_url(url) || crate::patchbay::doubled_scheme(url) {
+        return Err(format!("\"{url}\" isn't an http(s) address"));
+    }
+    let (mut doc, was) = read_doc(path)?;
+    let t = jack_table(&mut doc)?
+        .get_mut(name)
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| format!("no jack named \"{name}\""))?;
+    set_str(t, "url", Some(url));
+    write_doc(path, &doc, was.as_deref())
+}
+
 /// App preferences, in `[settings]`. Defaults are what you get with no section.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Settings {
@@ -921,9 +938,13 @@ pub struct Settings {
     /// Tint a device's icon by its `os`, using the brand colour unless `[colors]` overrides it.
     #[serde(default = "yes")]
     pub os_colors: bool,
-    /// Ask the update endpoint once per launch. The only request the app makes on its own.
+    /// Ask the update endpoint at launch and once a day. With `auto_update`, the only
+    /// requests the app makes on its own.
     #[serde(default = "yes")]
     pub check_updates: bool,
+    /// Download what that check finds and install it on quit. Off, it waits for a click.
+    #[serde(default = "yes")]
+    pub auto_update: bool,
     /// Last time's tabs and forwards on launch: "ask" (a pill), "always" or "never".
     /// Asked by default: reopening is a login per tab, and a desktop asks for a password,
     /// so a launch that does it unasked is a row of prompts nobody is looking at.
@@ -989,6 +1010,7 @@ impl Default for Settings {
             ssh_config_vault: team(),
             os_colors: true,
             check_updates: true,
+            auto_update: true,
             reopen: ask(),
             log_sessions: false,
             theme: system(),
@@ -1043,6 +1065,7 @@ pub fn save_settings_at(file: &Path, s: &Settings) -> Result<(), String> {
     t["connect_in_terminal"] = value(s.connect_in_terminal);
     t["os_colors"] = value(s.os_colors);
     t["check_updates"] = value(s.check_updates);
+    t["auto_update"] = value(s.auto_update);
     t["log_sessions"] = value(s.log_sessions);
     t["reopen"] = value(match s.reopen.as_str() {
         "always" => "always",
@@ -1324,20 +1347,23 @@ folders = ["prod/eu/web"]
     }
 
     #[test]
-    fn the_update_check_is_on_until_it_is_turned_off() {
+    fn updates_are_on_until_they_are_turned_off() {
         let p = scratch("check_updates");
         // Absent is on: a config written before the setting existed still checks.
         assert!(load_settings_at(&p).check_updates);
+        assert!(load_settings_at(&p).auto_update);
 
         save_settings_at(
             &p,
             &Settings {
                 check_updates: false,
+                auto_update: false,
                 ..Settings::default()
             },
         )
         .unwrap();
         assert!(!load_settings_at(&p).check_updates);
+        assert!(!load_settings_at(&p).auto_update);
     }
 
     #[test]
@@ -1848,6 +1874,20 @@ folders = ["prod/eu/web"]
         set_folders_at(&p, "web", &[]).unwrap();
         assert!(!read(&p).contains("[jack.web]\nhost = \"10.0.0.4\"\njump = \"bastion\"\nfolders"));
         assert!(set_folders_at(&p, "nope", &[]).is_err());
+    }
+
+    #[test]
+    fn a_new_address_touches_nothing_but_the_url() {
+        let p = scratch("url");
+        set_url_at(&p, "web", "https://nas.example:5001").unwrap();
+        let s = read(&p);
+        assert!(s.contains("url = \"https://nas.example:5001\""));
+        assert!(s.contains("jump = \"bastion\""), "the other keys stay");
+        assert!(s.contains("# trailing comment"));
+        for bad in ["file:///etc/hosts", "-a", "https://https://nas", ""] {
+            assert!(set_url_at(&p, "web", bad).is_err(), "{bad}");
+        }
+        assert!(set_url_at(&p, "nope", "https://nas.example").is_err());
     }
 
     /// One line goes in at the top; turning it off takes exactly that line and the file.

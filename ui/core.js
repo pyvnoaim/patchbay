@@ -161,6 +161,7 @@ let lastProbe = 0; // epoch ms of the last sweep, for the throttle below
 let pressing = false;
 let missedRender = false;
 let webextRunning = false; // Bitwarden is loaded, so web tabs get its key button
+let webextTried = Promise.resolve(); // settles once launch has loaded Bitwarden, or failed to
 let detailMode = "group"; // what the detail describes: "jack" or "group"
 // "map" draws the selected folder by the route to each device, in place of the detail.
 let listMode = "list";
@@ -260,8 +261,6 @@ function flash(text, bad = false, action = null) {
   const shown = [...document.querySelectorAll("#notices .msg")];
   if (shown.length >= 4) (shown.find((p) => !p.querySelector(".primary")) ?? shown[0]).remove();
   $("notices").insertBefore(el, $("ssh-leftover"));
-  // One line is ~38px tall with or without a button, two are ~46.
-  el.classList.toggle("wrapped", el.offsetHeight > 42);
   return el;
 }
 
@@ -323,7 +322,9 @@ function osIcon(os) {
   if (brand) {
     return `<svg class="i brand" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${BRANDS[brand]}"/></svg>`;
   }
-  const fb = Object.keys(BRAND_FALLBACKS).find((b) => k.startsWith(b));
+  const fb = Object.keys(BRAND_FALLBACKS).find(
+    (b) => k.startsWith(b) || (b.startsWith(k) && k.length > 2),
+  );
   return icon(fb ? BRAND_FALLBACKS[fb] : "server");
 }
 // ── colour ─────────────────────────────────────────────────────────────────
@@ -356,8 +357,9 @@ const onDark = () => document.documentElement.dataset.theme !== "light";
 function readable(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   const dark = onDark();
-  // What a row actually sits on: --panel dark, --bg light. Hex, because contrast() needs one.
-  const surface = dark ? "#1c1c20" : "#f4f4f6";
+  // What a row actually sits on: dark, the vibrancy, far lighter than --bg; light, --bg.
+  // Hex, because contrast() needs one.
+  const surface = dark ? "#4a4a4a" : "#f4f4f6";
   const toward = dark ? "#ffffff" : "#000000";
   let out = hex;
   for (let t = 0; t <= 0.9; t += 0.1) {

@@ -538,6 +538,7 @@ async function openSession(
     s.dead = true;
     term.write(`\r\n\x1b[31m${String(err)}\x1b[0m\r\n`);
   }
+  if (orphaned(s)) return;
   renderTabs();
   term.focus();
 }
@@ -657,14 +658,24 @@ const isLive = (s) =>
   !s.dead && ((s.kind === "term" && !s.task) || s.kind === "rdp" || s.kind === "vnc");
 const liveSessions = () => [...sessions.values()].filter(isLive);
 
-function closeSession(id) {
-  const s = sessions.get(id);
-  if (!s) return;
+const hangUp = (s) => {
   const closer =
     { rdp: "close_rdp_session", vnc: "close_vnc_session", web: "close_web_view" }[s.kind] ??
     "close_session";
-  invoke(closer, { id }).catch(() => {});
+  invoke(closer, { id: s.id }).catch(() => {});
+};
+function closeSession(id) {
+  const s = sessions.get(id);
+  if (!s) return;
+  hangUp(s);
   dropTab(id);
+}
+// Asked once a connection is up. A tab closed while it was still connecting had nothing to
+// hang up yet, and what then arrived stayed logged in, unseen, until the app quit.
+function orphaned(s) {
+  if (sessions.has(s.id)) return false;
+  hangUp(s);
+  return true;
 }
 
 // Remove the tab without telling the far end: it has already gone, or never started.
@@ -1276,6 +1287,8 @@ async function signIn(s) {
   } catch (e) {
     return failedSignIn(s, String(e));
   }
+  // As `orphaned`, but what came up is the sign-in's own shell and not the tab's.
+  if (!sessions.has(s.id)) return void invoke("close_session", { id }).catch(() => {});
   watchConnection(s);
 }
 
@@ -1479,8 +1492,11 @@ async function openWebSession(name) {
     s.host.innerHTML = "";
   }
 
+  await webextTried;
   // The rect only exists once the host is laid out and visible.
   await new Promise((r) => requestAnimationFrame(r));
+  // Closed while it waited: a view made now would have no tab to close it.
+  if (!sessions.has(id)) return;
   const r = host.getBoundingClientRect();
   let url;
   try {
@@ -1497,6 +1513,10 @@ async function openWebSession(name) {
     dropTab(id);
     return alertish(e);
   }
+  if (orphaned(s)) return;
+  // Another tab came to the front while this one waited: the new view is put away, and
+  // Bitwarden is told again which page is the one in front.
+  if (!inActive(s)) placeWebViews();
 
   armWebCheck(s, url);
 }
@@ -1558,7 +1578,7 @@ function renderTabs() {
       <span class="lbl">${esc(s.task ? `${taskLabel(s.task)} ${labelOf(s.name)}` : labelOf(s.name))}</span>
       ${
         s.kind === "web" && webextRunning && !s.dead
-          ? `<span class="x ${s.filling ? "busy" : ""}" data-bw="${s.id}" data-tip="Fill · right-click for Bitwarden" role="button">${icon("key-round")}</span>`
+          ? `<span class="x ${s.filling ? "busy" : ""}" data-bw="${s.id}" data-tip="${s.logins ? `Fill · ${esc(s.logins)} saved` : "Fill"} · right-click for Bitwarden" role="button">${icon("key-round")}${s.logins ? `<b>${esc(s.logins)}</b>` : ""}</span>`
           : ""
       }
       ${s.kind === "web" && !s.dead ? `<span class="x" data-reload="${s.id}" data-tip="Reload the page" role="button">${icon("rotate-cw")}</span>` : ""}
@@ -1678,9 +1698,10 @@ function bitwardenKey(el, popup) {
     renderTabs();
   }
   invoke("webext_key", { id, ...at, popup })
-    .then((filled) => {
+    .then((got) => {
+      if (got.elsewhere) return offerAddress(id, got.elsewhere);
       const key = tabsEl.querySelector(`[data-bw="${id}"]`);
-      if (s && !filled && activeId === id && key) bitwardenKey(key, true);
+      if (s && got === "missed" && activeId === id && key) bitwardenKey(key, true);
     })
     .catch(alertish)
     .finally(() => {
@@ -1688,6 +1709,46 @@ function bitwardenKey(el, popup) {
       s.filling--;
       renderTabs();
     });
+}
+// Bitwarden is granted the addresses in the list and no others, so a device whose page
+// lives elsewhere (an IP that redirects to a name) never fills. The address is offered,
+// never taken: a page that moved to a sign-in service is not the device. Never from https
+// to http either, which would have a password filled in the clear.
+function offerAddress(id, origin) {
+  const s = sessions.get(id);
+  const j = s && all.find((x) => x.name === s.name);
+  const said = `Bitwarden can't fill ${origin}, because it isn't an address in your list.`;
+  if (!j || (/^https:/i.test(j.url ?? "") && !/^https:/i.test(origin))) return flash(said, true);
+  const whose = vaults.two && j.vault === "team" ? " for the whole team" : "";
+  flash(`${said} Make it the address of "${j.label}"${whose}?`, false, {
+    label: "Use it",
+    run: () => useAddress(id, j, origin),
+  });
+}
+async function useAddress(id, j, url) {
+  // The key is how a click on the device finds this tab again.
+  const rekey = (to) => {
+    const s = sessions.get(id);
+    if (s) s.key = `web:${j.name}:${to}`;
+  };
+  try {
+    await invoke("set_url", { name: j.name, url });
+    await load();
+    // Granted before the page loads again, which is when Bitwarden's scripts go in.
+    await invoke("webext_start");
+  } catch (e) {
+    return alertish(e);
+  }
+  rekey(url);
+  if (sessions.has(id)) reloadWeb(id);
+  flash(`"${j.label}" is at ${url} now. Press the key again once the page is back.`, false, {
+    label: "Undo",
+    run: () =>
+      invoke("set_url", { name: j.name, url: j.url }).then(() => {
+        rekey(j.url);
+        return load();
+      }, alertish),
+  });
 }
 const reloadWeb = (id) => invoke("reload_web_view", { id }).catch(alertish);
 
@@ -2214,12 +2275,20 @@ function desktopTab(name, kind) {
     }
   };
 
+  // The picture is 33 MB for a 4K desktop, and the channels' handlers hold it until the
+  // far end has wound down. Sized to nothing, a canvas gives that back at once.
+  s.unlisten.push(() => {
+    chan.onmessage = sound.onmessage = () => {};
+    queued = null;
+    canvas.width = canvas.height = 0;
+  });
+
   // The size the server gave, once the open command resolves; what was held is painted.
   const show = (screen) => {
     canvas.width = screen.width;
     canvas.height = screen.height;
     scale();
-    const held = queued;
+    const held = queued ?? [];
     queued = null;
     try {
       held.forEach(paint);
@@ -2367,8 +2436,9 @@ function desktopTab(name, kind) {
       });
     }
     canvas.addEventListener("blur", release);
-    // VNC sends the local clipboard here and nowhere else; RDP ignores it.
-    canvas.addEventListener("focus", () => send("focus"));
+    // Only the desktop with the keyboard gets the local clipboard.
+    canvas.addEventListener("focus", () => send("focus", 0, 0, true));
+    canvas.addEventListener("blur", () => send("focus", 0, 0, false));
 
     renderTabs();
     canvas.focus();
@@ -2410,6 +2480,7 @@ async function openRdpSession(name) {
       onTile: d.chan,
       onSound: d.sound,
     });
+    if (orphaned(d.s)) return;
     // The server picks the size; asking for one is only a suggestion. What it gave is
     // what the pane is compared against, or a desktop that came back smaller than the
     // pane is never asked again and sits letterboxed at the wrong scale.
@@ -2448,6 +2519,7 @@ async function openRdpSession(name) {
     // Said once: a second connect this run neither saves it again nor forgets it.
     rdpCreds.set(name, { ...creds, remember: null });
   } catch (err) {
+    if (!sessions.has(id)) return;
     d.s.dead = true;
     // Rejected credentials must not be remembered, or the next attempt reuses them.
     rdpCreds.delete(name);
@@ -2508,11 +2580,13 @@ async function openVncSession(name, password = vncPasswords.get(name) ?? null, r
 
   const d = desktopTab(name, "vnc");
   try {
-    d.show(
-      await invoke("open_vnc_session", { id: d.s.id, name, password, remember, onTile: d.chan }),
-    );
+    const at = { id: d.s.id, name, password, remember, onTile: d.chan };
+    const screen = await invoke("open_vnc_session", at);
+    if (orphaned(d.s)) return;
+    d.show(screen);
     if (password !== null) vncPasswords.set(name, password);
   } catch (err) {
+    if (!sessions.has(d.s.id)) return;
     dropTab(d.s.id);
     vncPasswords.delete(name);
     const e = String(err);

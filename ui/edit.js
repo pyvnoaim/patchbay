@@ -561,10 +561,13 @@ askWrap.addEventListener("mousedown", (e) => {
 });
 
 // ── update pill ────────────────────────────────────────────────────────────
-// The version on offer. Closing the pill keeps it closed for this run.
-let upVersion = "";
-// Set once the new bundle is in place; the same button then restarts.
-let upReady = false;
+// What the pill is about, and the version downloaded and waiting (app.rs holds it).
+let upOffer = null;
+let upReady = "";
+// Whether quitting installs it; elsewhere only Restart does.
+let upOnQuit = false;
+// Closed for this run, by version. A security fix is said again at the next daily check.
+let upClosed = "";
 // An offer found from inside Settings. The pill sits under every overlay, so showing it
 // there puts the only Install button behind the sheet's blur, unclickable.
 let upWaiting = null;
@@ -586,15 +589,47 @@ function notesHtml(md) {
 }
 
 function showUpdate(offer) {
-  upVersion = offer.version;
-  upText.textContent = `patchbay ${offer.version} is available`;
+  // Under a sheet the pill can't be reached, so it waits for Settings to close.
+  if (!setWrap.hidden) return void (upWaiting = offer);
+  upOffer = offer;
+  const ready = upReady === offer.version;
+  upText.textContent = offer.urgent
+    ? `patchbay ${offer.version} fixes a security problem`
+    : !ready
+      ? `patchbay ${offer.version} is available`
+      : `patchbay ${offer.version} is ready${upOnQuit ? ", and installs when you quit" : ""}`;
+  upInstall.textContent = ready ? "Restart" : "Install";
+  upInstall.disabled = false;
   upClose.innerHTML = icon("x");
   upNotes.innerHTML = offer.notes ? notesHtml(offer.notes) : "";
   upMore.hidden = !offer.notes;
   closeNotes();
   upWrap.classList.remove("leaving");
+  upWrap.classList.toggle("urgent", offer.urgent);
   upInstall.hidden = false;
   upWrap.hidden = false;
+}
+
+// One download at a time: a daily check, a click and the menu can all want the same one.
+let upGetting = null;
+function fetchUpdate(offer) {
+  upGetting ??= invoke("update_fetch")
+    .then((onQuit) => {
+      upReady = offer.version;
+      upOnQuit = onQuit;
+    })
+    .finally(() => (upGetting = null));
+  return upGetting;
+}
+
+// What a check found, unasked: downloaded first, so the pill is news of something done.
+async function takeUpdate(offer) {
+  if (upClosed === offer.version && !offer.urgent) return;
+  // Offline halfway, or a full disk: the pill offers Install, and a click says why not.
+  if (prefs.auto_update !== false && upReady !== offer.version) {
+    await fetchUpdate(offer).catch(() => {});
+  }
+  showUpdate(offer);
 }
 
 function closeNotes() {
@@ -662,34 +697,56 @@ slClean.addEventListener("click", async () => {
   }
 });
 
-// A check someone asked for answers either way; the launch check stays quiet unless
-// there is something to install. `said` is the line beside the settings button, because
-// the pill is hidden behind that sheet - and an offer found there waits for it to close
-// rather than showing an Install button nobody can reach.
+// A check someone asked for answers either way; the daily one stays quiet unless there is
+// something new. `said` is the line beside the settings button, because the pill is hidden
+// behind that sheet.
 async function checkUpdates(said) {
   const say = (m) => said && (said.textContent = m);
   say("Checking…");
   try {
     const offer = await invoke("update_check");
+    const at = checkedNow();
     if (offer) {
-      checkedNow();
-      say(`${offer.version} is ready - close Settings to install it`);
-      if (said) upWaiting = offer;
-      else showUpdate(offer);
-      return;
+      upClosed = "";
+      if (prefs.auto_update !== false && upReady !== offer.version) {
+        say(`Downloading ${offer.version}…`);
+      }
+      await takeUpdate(offer);
+      return say(
+        upReady !== offer.version
+          ? `${offer.version} is available. Close Settings to install it.`
+          : upOnQuit
+            ? `${offer.version} is ready, and installs when you quit.`
+            : `${offer.version} is ready. Close Settings to restart into it.`,
+      );
     }
     const now = await invoke("app_version").catch(() => "");
-    say(`Up to date, checked at ${checkedNow()}`);
+    say(`Up to date, checked at ${at}`);
     if (!said) flash(now ? `patchbay ${now} is the latest` : "patchbay is up to date");
   } catch (e) {
     say(`Couldn't check: ${e}`);
     if (!said) flash("Couldn't check for updates", true);
   }
 }
-upClose.addEventListener("click", () => (upWrap.hidden = true));
+upClose.addEventListener("click", () => {
+  upClosed = upOffer?.version ?? "";
+  upWrap.hidden = true;
+});
 upInstall.addEventListener("click", async () => {
-  // A restart takes every live session with it, so it is always a second click.
-  if (upReady) return invoke("update_restart");
+  const offer = upOffer;
+  if (upReady === offer.version) {
+    // It takes every live session with it, so what would close is named first.
+    if (!(await okToClose("Restart"))) return;
+    upInstall.disabled = true;
+    upInstall.textContent = "Installing…";
+    try {
+      await invoke("update_restart");
+    } catch (e) {
+      showUpdate(offer);
+      upText.textContent = `Couldn't install: ${e}`;
+    }
+    return;
+  }
 
   upInstall.disabled = true;
   upInstall.textContent = "Downloading…";
@@ -698,20 +755,15 @@ upInstall.addEventListener("click", async () => {
   const stop = await listen("update:progress", ({ payload: pct }) => {
     upWrap.classList.add("determinate");
     upWrap.style.setProperty("--p", `${pct}%`);
-    // The last stretch is unpacking and swapping the bundle, not downloading.
-    if (pct >= 100) upInstall.textContent = "Installing…";
   }).catch(() => null);
   try {
-    await invoke("update_install");
+    await fetchUpdate(offer);
     // Back if dismissed mid-download: the restart can't be offered from a hidden pill.
-    upWrap.hidden = false;
-    upText.textContent = `patchbay ${upVersion} is ready`;
-    upInstall.textContent = "Restart";
-    upInstall.disabled = false;
-    upReady = true;
+    showUpdate(offer);
   } catch (e) {
-    upText.textContent = `Couldn't install: ${e}`;
-    upInstall.hidden = true;
+    upText.textContent = `Couldn't download: ${e}`;
+    upInstall.textContent = "Try again";
+    upInstall.disabled = false;
   } finally {
     stop?.();
     upWrap.classList.remove("busy", "determinate");
@@ -1529,6 +1581,7 @@ async function openSettings(pane) {
   for (const el of setForm.querySelectorAll("input[type=checkbox]")) el.checked = !!prefs[el.name];
   setForm.elements.theme.value = ["light", "dark"].includes(prefs.theme) ? prefs.theme : "system";
   setForm.elements.font_size.value = termFont();
+  showFont();
   setForm.elements.ssh_config_vault.value = prefs.ssh_config_vault === "mine" ? "mine" : "team";
   setForm.elements.reopen.value = ["always", "never"].includes(prefs.reopen) ? prefs.reopen : "ask";
   $("ssh-vault-field").hidden = !vaults.two;
@@ -1537,13 +1590,14 @@ async function openSettings(pane) {
   setForm.elements.bitwarden_server.value = prefs.bitwarden_server ?? "";
   // Only worth saying while there are two files.
   const shared = cfgPath && ownPath && cfgPath !== ownPath;
-  $("team-own").hidden = $("cfg-own").hidden = !shared;
-  $("team-own").textContent = vaults.copies
-    ? `${vaults.copies} of your own ${vaults.copies === 1 ? "is an unchanged copy" : "are unchanged copies"} of the team's.`
-    : `Your own devices stay in ${ownPath}.`;
-  $("team-copies").hidden = !shared || !vaults.copies;
+  $("cfg-own").hidden = !shared;
+  $("team-dupes").hidden = !shared || !vaults.copies;
+  $("team-own").textContent =
+    `${vaults.copies} of your own ${vaults.copies === 1 ? "is an unchanged copy" : "are unchanged copies"} of the team's.`;
+  $("team-reveal").innerHTML = `${icon("folder-open")}Show`;
   $("team-copies").innerHTML = `${icon("trash-2")}Remove the copies`;
-  $("cfg-own").textContent = `Settings and colours stay in ${ownPath}, this machine's own.`;
+  $("cfg-mark").innerHTML = icon(shared ? "users" : "file-pen-line");
+  $("cfg-name").textContent = shared ? "The team's devices" : "Devices, settings and colours";
   renderSwatches();
   $("swatchrow").hidden = !setForm.elements.os_colors.checked;
   for (const el of setWrap.querySelectorAll("[data-icon]")) {
@@ -1563,7 +1617,7 @@ async function openSettings(pane) {
     .then((ok) => ($("setnav").querySelector('[data-pane="webext"]').hidden = !ok))
     .catch(() => {});
   sayWebext();
-  $("page-openconfig").innerHTML = `${icon("file-pen-line")}Open config file`;
+  $("page-openconfig").innerHTML = $("page-openown").innerHTML = `${icon("file-pen-line")}Open`;
   $("page-checkupdate").innerHTML = `${icon("rotate-cw")}Check for updates`;
   $("page-forget").innerHTML = `${icon("trash-2")}Forget all`;
   // When the last check happened is still true; its answer is not.
@@ -1571,7 +1625,8 @@ async function openSettings(pane) {
   invoke("app_version")
     .then((v) => ($("appversion").textContent = `patchbay ${v}`))
     .catch(() => ($("appversion").textContent = "patchbay"));
-  $("cfgpath").textContent = cfgPath;
+  $("cfgpath").textContent = homely(cfgPath);
+  $("ownpath").textContent = homely(ownPath);
   $("keylist").innerHTML = keysHtml();
   $("lic-save").innerHTML = `${icon("check")}Add licence`;
   $("lic-remove").innerHTML = `${icon("trash-2")}Remove`;
@@ -1630,18 +1685,30 @@ setNav.addEventListener("click", (e) => {
   if (b) showPane(b.dataset.pane);
 });
 
+// A path as people say it: the home folder is `~`. For reading only, never for opening.
+const homely = (path) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, "~");
+
 // A list path is long and its end is the part that says which list: the field is
-// scrolled to the file, and the line under it reads from the drive down.
+// scrolled to the file, and the card above it reads from the drive down.
 function showListWhere() {
   const field = setForm.elements.list;
   const path = field.value.trim();
   const where = $("list-where");
-  where.hidden = !path;
+  $("team-now").hidden = !path;
+  $("team-switch").textContent = path ? "Use another list" : "Share one list with your team";
   if (path) {
     const { name, rest } = driveOf(path);
-    where.innerHTML = [name, ...rest]
-      .map((p) => `<span>${esc(p)}</span>`)
-      .join(icon("chevron-right"));
+    where.innerHTML = rest.map((p) => `<span>${esc(p)}</span>`).join(icon("chevron-right"));
+    $("team-name").textContent = name;
+    // What is open now, so only while the field still names it.
+    const n = all.filter((j) => j.vault === "team").length;
+    const open = path === prefs.list;
+    $("team-count").textContent = !open
+      ? ""
+      : vaults.away
+        ? "Can't be read right now"
+        : `${n} device${n === 1 ? "" : "s"}, shared`;
+    $("team-reveal").hidden = !open;
   }
   // After the sheet is laid out: a field still hidden has no width to scroll.
   requestAnimationFrame(() => (field.scrollLeft = field.scrollWidth));
@@ -1843,8 +1910,7 @@ $("team-copies").addEventListener("click", async () => {
     const n = await invoke("remove_copies");
     await load();
     flash(`Removed ${n} cop${n === 1 ? "y" : "ies"} from Mine.`);
-    $("team-own").textContent = `Your own devices stay in ${ownPath}.`;
-    $("team-copies").hidden = true;
+    $("team-dupes").hidden = true;
   } catch (e) {
     showErr(setErr, String(e));
   }
@@ -1867,6 +1933,7 @@ async function sayWebext() {
       ? `running over ${p.hosts} device${p.hosts === 1 ? "" : "s"}`
       : "not running";
     said.textContent = `${p.name} ${p.version} · ${state}${bad}`;
+    said.dataset.tip = p.errors.join("\n");
   } catch (err) {
     said.textContent = String(err);
   }
@@ -1877,6 +1944,22 @@ setForm.elements.webext.addEventListener("change", sayWebext);
 setForm.elements.os_colors.addEventListener("change", (e) => {
   $("swatchrow").hidden = !e.target.checked;
 });
+
+// The size, seen at that size before a session is open to see it in.
+const fontField = setForm.elements.font_size;
+function showFont() {
+  const px = parseFloat(fontField.value);
+  if (px >= 8 && px <= 32) $("fontshow").style.fontSize = `${px}px`;
+}
+fontField.addEventListener("input", showFont);
+function stepFont(by) {
+  fontField.value = Math.min(32, Math.max(8, (parseFloat(fontField.value) || termFont()) + by));
+  showFont();
+  // Set from here, so no `change` fires to save it.
+  applySettings();
+}
+$("font-less").addEventListener("click", () => stepFont(-1));
+$("font-more").addEventListener("click", () => stepFont(1));
 
 // The picker answers with null when it is cancelled, which must not clear a path
 // somebody typed.
@@ -1893,7 +1976,11 @@ async function pickList(folder) {
 }
 $("new-list").addEventListener("click", () => pickList(true));
 $("pick-list").addEventListener("click", () => pickList(false));
+$("team-reveal").addEventListener("click", () => invoke("reveal_list").catch(alertish));
 $("page-openconfig").addEventListener("click", () => invoke("open_config").catch(alertish));
+$("page-openown").addEventListener("click", () =>
+  invoke("open_config", { own: true }).catch(alertish),
+);
 $("page-checkupdate").addEventListener("click", () => checkUpdates($("update-said")));
 $("page-forget").addEventListener("click", () => forgetRdp());
 
@@ -1901,24 +1988,44 @@ $("page-forget").addEventListener("click", () => forgetRdp());
 // Rust decides (licence.rs); this only says what it decided and passes a paste in.
 // `s` is null with one vault: one person needs no licence.
 function sayLicence(s, said = "") {
-  $("lic-state").textContent = !s
-    ? "Free for you"
-    : {
-        unlicensed: vaults.on_sale ? "No licence for the team's list" : "No licence needed yet",
-        licensed: `Licensed to ${s.company}${s.until ? `, until ${licDay(s.until)}` : ""}`,
-        grace: `${s.company}'s licence ended on ${licDay(s.until ?? 0)}`,
-        ended: `${s.company}'s licence ended on ${licDay(s.until ?? 0)}`,
-      }[s.state];
-  $("lic-said").textContent =
-    said ||
-    (s?.state === "grace"
-      ? `The team's list keeps opening until ${licDay(s.closes)}.`
-      : !s
-        ? "Only a team on a shared list needs one."
-        : "");
+  const free = !s || (s.state === "unlicensed" && !vaults.on_sale);
+  const state = free ? "free" : s.state === "unlicensed" ? "missing" : s.state;
+  const ended = `Ended on ${licDay(s?.until ?? 0)}.`;
+  const [pill, name, line] = {
+    free: s
+      ? [
+          "Free for now",
+          "No licence needed yet",
+          "Your team's list is free until licences go on sale.",
+        ]
+      : [
+          "Free",
+          "Free for you",
+          "Every feature, on all your machines. Only a shared list needs a licence.",
+        ],
+    missing: ["Not licensed", "No licence yet", "The team's list opens once one is added."],
+    licensed: ["Active", s?.company, s?.until ? `Runs until ${licDay(s.until)}.` : "Never ends."],
+    grace: [
+      "Ended",
+      s?.company,
+      `${ended} The team's list keeps opening until ${licDay(s?.closes ?? 0)}.`,
+    ],
+    ended: ["Ended", s?.company, `${ended} The team's list is closed until a new one is added.`],
+  }[state];
+  $("lic-card").dataset.state = state;
+  const lapsed = state === "missing" || state === "ended";
+  $("lic-seal").innerHTML = icon(lapsed ? "circle-off" : "badge-check");
+  $("lic-plan").textContent = s ? "patchbay Team" : "patchbay Personal";
+  $("lic-pill").textContent = pill;
+  $("lic-state").textContent = name;
+  $("lic-said").textContent = said || line;
+  $("lic-err").textContent = "";
+  const held = !!s && s.state !== "unlicensed";
+  $("lic-open").innerHTML = `${icon("chevron-right")}${held ? "Change licence" : "Add a licence"}`;
   $("lic-add").hidden = !s;
-  $("lic-remove").hidden = !s || s.state === "unlicensed";
-  $("lic-free").hidden = vaults.on_sale;
+  // Open where adding one is the whole reason to be here.
+  $("lic-add").open = lapsed;
+  $("lic-remove").hidden = !held;
 }
 async function loadLicence() {
   const s = await invoke("licence").catch(() => null);
@@ -1941,7 +2048,7 @@ $("lic-save").addEventListener("click", async () => {
     listStamp = null;
     await load();
   } catch (e) {
-    $("lic-said").textContent = String(e);
+    $("lic-err").textContent = String(e);
   } finally {
     $("lic-save").disabled = !$("lic-text").value.trim();
   }
@@ -1954,12 +2061,15 @@ $("lic-remove").addEventListener("click", async () => {
     listStamp = null;
     await load();
   } catch (e) {
-    $("lic-said").textContent = String(e);
+    $("lic-err").textContent = String(e);
   }
 });
 setWrap.addEventListener("mousedown", (e) => {
   if (e.target === setWrap) closeSettings();
 });
+
+// An os key as its maker writes it; one nobody drew a mark for stays as typed.
+const osName = (k) => OS_CHOICES.find((c) => osKey(c) === k) ?? k;
 
 function renderSwatches() {
   // An os with no brand colour is drawn in the theme's faint grey, read off `:root`.
@@ -1974,9 +2084,9 @@ function renderSwatches() {
           // The picker edits what is stored, not the readable() nudge of it.
           const raw = colors[k] ?? tint;
           return `<span class="sw" data-os="${esc(k)}">
-          <input type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(raw) ? raw : unset)}">
-          <span class="mark" style="color:${esc(tint)}">${osIcon(k)}</span>${esc(k)}
-          ${overridden ? `<i class="reset" data-reset="${esc(k)}" data-tip="Back to the brand colour">${icon("x")}</i>` : ""}
+          <input type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(raw) ? raw : unset)}" aria-label="Colour for ${esc(osName(k))}">
+          <span class="mark" style="color:${esc(tint)}">${osIcon(k)}</span>${esc(osName(k))}
+          ${overridden ? `<button type="button" class="reset" data-reset="${esc(k)}" data-tip="Back to the brand colour">${icon("x")}</button>` : ""}
         </span>`;
         })
         .join("")

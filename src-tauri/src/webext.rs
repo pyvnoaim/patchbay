@@ -31,6 +31,10 @@
 //! page loaded before a context did still has to load again: content scripts go in
 //! with a page, not after it.
 //!
+//! What an extension leaves to its browser fails without a word when nobody answers it,
+//! so each of these was a bug first: a copy (`app_message`), the pause in its idle loop
+//! (`SLEEP`), a link (`open_new_tab`), the count of logins (`badges`).
+//!
 //! `load` is also the refresh. Called again while running it grants the list's hosts
 //! anew, so a device added since launch can be filled, and it loads Bitwarden again if
 //! the app updated underneath: the background page would be the old build in memory
@@ -178,6 +182,8 @@ mod live {
     use std::time::SystemTime;
 
     pub struct Held {
+        /// How a count on the key reaches the window.
+        pub app: tauri::AppHandle,
         pub controller: Retained<WKWebExtensionController>,
         /// `None` while the toggle is off. The tabs stay, so turning it on finds them.
         pub context: Option<Retained<WKWebExtensionContext>>,
@@ -343,12 +349,15 @@ mod shim {
     use objc2_foundation::{NSArray, NSError};
     use objc2_web_kit::{
         WKWebExtensionAction, WKWebExtensionContext, WKWebExtensionController,
-        WKWebExtensionControllerDelegate, WKWebExtensionTab, WKWebExtensionWindow, WKWebView,
+        WKWebExtensionControllerDelegate, WKWebExtensionTab, WKWebExtensionTabConfiguration,
+        WKWebExtensionWindow, WKWebView,
     };
 
     pub struct TabIvars {
         pub id: u32,
         pub view: Retained<WKWebView>,
+        /// The count the window was last told, so the same one twice isn't a redraw.
+        pub badge: std::cell::RefCell<String>,
     }
 
     define_class!(
@@ -382,7 +391,11 @@ mod shim {
 
     impl Tab {
         pub fn new(mtm: MainThreadMarker, id: u32, view: Retained<WKWebView>) -> Retained<Self> {
-            let this = Self::alloc(mtm).set_ivars(TabIvars { id, view });
+            let this = Self::alloc(mtm).set_ivars(TabIvars {
+                id,
+                view,
+                badge: Default::default(),
+            });
             unsafe { msg_send![super(this), init] }
         }
     }
@@ -489,6 +502,31 @@ mod shim {
                 _context: &WKWebExtensionContext,
                 reply: &block2::DynBlock<dyn Fn(*mut objc2::runtime::AnyObject, *mut NSError)>,
             ) {
+                let wait = match super::command(message).as_deref() {
+                    Some("sleep") => super::SLEEP,
+                    // Its window asked for from the background. The answer waits for it to
+                    // be up: Bitwarden points it at a page only until it is answered.
+                    Some("showPopover") => {
+                        super::ask_for_popup();
+                        1.0
+                    }
+                    _ => 0.0,
+                };
+                if wait > 0.0 {
+                    let reply = reply.copy();
+                    let wake = block2::RcBlock::new(
+                        move |_: std::ptr::NonNull<objc2_foundation::NSTimer>| {
+                            reply.call((std::ptr::null_mut(), std::ptr::null_mut()));
+                        },
+                    );
+                    // The run loop keeps the timer, and this is the main thread's.
+                    unsafe {
+                        objc2_foundation::NSTimer::scheduledTimerWithTimeInterval_repeats_block(
+                            wait, false, &wake,
+                        )
+                    };
+                    return;
+                }
                 let answer = super::app_message(message);
                 let ptr = answer
                     .as_ref()
@@ -506,20 +544,44 @@ mod shim {
                 &self,
                 _controller: &WKWebExtensionController,
                 _configuration: &objc2::runtime::AnyObject,
-                context: &WKWebExtensionContext,
+                _context: &WKWebExtensionContext,
                 done: &block2::DynBlock<
                     dyn Fn(*mut ProtocolObject<dyn WKWebExtensionWindow>, *mut NSError),
                 >,
             ) {
-                let tab = super::live::read(|h| {
-                    let id = h.active?;
-                    h.tabs.iter().find(|t| t.ivars().id == id).cloned()
-                })
-                .flatten();
-                unsafe {
-                    context.performActionForTab(tab.as_deref().map(ProtocolObject::from_ref))
-                };
+                super::ask_for_popup();
                 done.call((std::ptr::null_mut(), std::ptr::null_mut()));
+            }
+
+            // Launch, Help, the web vault: each is a tab Bitwarden asks for. Declined, the
+            // link did nothing. A web tab here is a device's, so they go to the browser.
+            #[unsafe(method(webExtensionController:openNewTabUsingConfiguration:forExtensionContext:completionHandler:))]
+            fn open_new_tab(
+                &self,
+                _controller: &WKWebExtensionController,
+                configuration: &WKWebExtensionTabConfiguration,
+                _context: &WKWebExtensionContext,
+                done: &block2::DynBlock<
+                    dyn Fn(*mut ProtocolObject<dyn WKWebExtensionTab>, *mut NSError),
+                >,
+            ) {
+                let url = unsafe { configuration.url() }.and_then(|u| u.absoluteString());
+                if let Some(url) = url.map(|u| u.to_string()).filter(|u| super::opens(u)) {
+                    if let Err(e) = crate::commands::os_open(url.as_ref()) {
+                        eprintln!("patchbay: bitwarden: {e}");
+                    }
+                }
+                done.call((std::ptr::null_mut(), std::ptr::null_mut()));
+            }
+
+            #[unsafe(method(webExtensionController:didUpdateAction:forExtensionContext:))]
+            fn did_update_action(
+                &self,
+                _controller: &WKWebExtensionController,
+                _action: &WKWebExtensionAction,
+                context: &WKWebExtensionContext,
+            ) {
+                super::badges(Some(context));
             }
 
             #[unsafe(method(webExtensionController:presentPopupForAction:forExtensionContext:completionHandler:))]
@@ -609,6 +671,47 @@ pub fn activate(id: u32) {
     }
 }
 
+/// How many logins Bitwarden has for each tab's page, which is the badge it would wear in
+/// a browser, told to the window for the key. Every tab is asked, whichever one the update
+/// was for: a change to the default badge names none. `None` clears them, for the toggle.
+#[cfg(target_os = "macos")]
+fn badges(context: Option<&objc2_web_kit::WKWebExtensionContext>) {
+    use objc2::{runtime::ProtocolObject, DefinedClass};
+    use tauri::Emitter;
+    let Some((app, tabs)) = live::read(|h| (h.app.clone(), h.tabs.clone())) else {
+        return;
+    };
+    for tab in tabs {
+        let now = context
+            .and_then(|c| unsafe { c.actionForTab(Some(ProtocolObject::from_ref(&*tab))) })
+            .map(|a| unsafe { a.badgeText() }.to_string())
+            .unwrap_or_default();
+        let shim::TabIvars { id, badge, .. } = tab.ivars();
+        if badge.replace(now.clone()) != now {
+            let _ = app.emit("webext:badge", (id, now));
+        }
+    }
+}
+
+/// Which of the tabs Bitwarden asks for are opened, in the browser: web pages, so none of
+/// its own (its import screen), and not the welcome page it opens when it is first run,
+/// which nobody asked for.
+#[cfg(any(target_os = "macos", test))]
+fn opens(url: &str) -> bool {
+    crate::patchbay::is_web_url(url) && !url.starts_with("https://bitwarden.com/browser-start")
+}
+
+/// What a press of the key came to.
+#[cfg(target_os = "macos")]
+pub enum Pressed {
+    /// Bitwarden itself was shown.
+    Popup,
+    /// A fill is under way, and this answers whether the page saw it land.
+    Filling(std::sync::mpsc::Receiver<bool>),
+    /// The page is at an address Bitwarden was never granted: its origin.
+    Elsewhere(String),
+}
+
 /// The key button on a web tab. A click fills, the way ⌘⇧L does in a browser: a login
 /// in steps (a Synology asks for the name, then the password) is one click per step,
 /// where the popup closed itself after every fill and had to be opened again. `popup`
@@ -621,15 +724,15 @@ pub fn activate(id: u32) {
 /// `view` is the window's content view and `at` the button's rect, in CSS pixels from
 /// the top. A locked vault answers a fill with the popup, which hangs from there too.
 ///
-/// A fill hands back a receiver that answers whether the page saw it land, for the key
-/// to pulse until then and open the popup on a miss; see `watch_fill`.
+/// A fill hands back a receiver, for the key to pulse until it answers and open the popup
+/// on a miss; see `watch_fill`.
 #[cfg(target_os = "macos")]
 pub fn key(
     view: *mut std::ffi::c_void,
     id: Option<u32>,
     at: (f64, f64, f64, f64),
     popup: bool,
-) -> Result<Option<std::sync::mpsc::Receiver<bool>>, String> {
+) -> Result<Pressed, String> {
     let (x, y, width, height) = at;
     use objc2::{rc::Retained, runtime::ProtocolObject, DefinedClass, MainThreadMarker};
     use objc2_app_kit::NSView;
@@ -661,23 +764,36 @@ pub fn key(
     })
     .flatten()
     .ok_or("Bitwarden isn't running - turn it on in Settings")?;
-    let mut landed = None;
-    if popup {
+    let out = if popup {
         unsafe { context.performActionForTab(tab.as_deref().map(ProtocolObject::from_ref)) };
+        Pressed::Popup
     } else {
         let tab =
             tab.ok_or("this tab opened before Bitwarden was on - close it and open it again")?;
+        // A device that sends its page to another name is a site Bitwarden was never
+        // granted, and it says nothing about why it filled nothing.
+        if let Some(url) = unsafe { tab.ivars().view.URL() } {
+            let origin = url
+                .absoluteString()
+                .and_then(|u| tauri::Url::parse(&u.to_string()).ok())
+                .map(|u| u.origin())
+                .filter(|o| o.is_tuple());
+            if let Some(origin) = origin.filter(|_| !unsafe { context.hasAccessToURL(&url) }) {
+                return Ok(Pressed::Elsewhere(origin.ascii_serialization()));
+            }
+        }
         // Bitwarden's own "autofill_login", which acts on the active tab `activate` set.
         let fill = unsafe { context.commands() }
             .iter()
             .find(|c| unsafe { c.identifier() }.to_string() == "autofill_login")
             .ok_or("this Bitwarden has no fill command - right-click the key to fill by hand")?;
         // Listening before the command goes, or a quick fill lands before the listener.
-        landed = Some(watch_fill(&tab.ivars().view));
+        let landed = watch_fill(&tab.ivars().view);
         unsafe { context.performCommand(&fill) };
-    }
+        Pressed::Filling(landed)
+    };
     log_errors(&context);
-    Ok(landed)
+    Ok(out)
 }
 
 /// Answers `true` once the page sees an `input` event, which is how Bitwarden's fill
@@ -687,15 +803,23 @@ pub fn key(
 /// all look the same, so a miss opens the popup and the user sees which it was. Its
 /// worker can take seconds to wake, hence the 5 s rather than one. The listener runs
 /// in a world of its own, so the page can neither see nor touch it.
-/// ponytail: a field filled inside an iframe doesn't reach the top document, so a fill
-/// there also opens the popup after 5 s; listen in every frame if a device does that.
+/// An event in an iframe never reaches the document around it, so each frame gets the
+/// listener too.
+/// ponytail: only frames on the page's own origin, and only those there at the click; a
+/// user script in every frame if a device puts its login on another port.
 #[cfg(target_os = "macos")]
 fn watch_fill(view: &objc2_web_kit::WKWebView) -> std::sync::mpsc::Receiver<bool> {
     use objc2::MainThreadMarker;
     use objc2_foundation::NSString;
     use objc2_web_kit::WKContentWorld;
     const LISTEN: &str = "return await new Promise((r) => {
-        addEventListener(\"input\", () => r(\"landed\"), { capture: true, once: true });
+        const hear = (w) => {
+            try {
+                w.addEventListener(\"input\", () => r(\"landed\"), { capture: true, once: true });
+            } catch {}
+            for (let i = 0; i < w.length; i++) hear(w[i]);
+        };
+        hear(window);
         setTimeout(() => r(\"missed\"), 5000);
     });";
     let (tx, rx) = std::sync::mpsc::channel();
@@ -733,9 +857,53 @@ fn log_errors(context: &objc2_web_kit::WKWebExtensionContext) {
     }
 }
 
+/// Bitwarden wants its window up without a key having been pressed. The window presses one:
+/// only it knows where the key is now, and there may have been none yet to hang from.
+#[cfg(target_os = "macos")]
+fn ask_for_popup() {
+    use tauri::Emitter;
+    if let Some(app) = live::read(|h| h.app.clone()) {
+        let _ = app.emit("webext:popup", ());
+    }
+}
+
+/// A request nobody here answers, once each: to the log, and to the warnings Settings
+/// counts. Dropped in silence, one of these cost a core for weeks.
+#[cfg(target_os = "macos")]
+fn unanswered(command: &str) {
+    let said = format!("patchbay doesn't answer Bitwarden's \"{command}\"");
+    let new = live::read(|h| {
+        let new = !h.facts.errors.contains(&said);
+        if new {
+            h.facts.errors.push(said.clone());
+        }
+        new
+    });
+    if new == Some(true) {
+        eprintln!("patchbay: bitwarden: {said}");
+    }
+}
+
+/// How long a "sleep" is held before it is answered. Bitwarden's Safari build checks its
+/// vault timeout in an endless loop whose only pause is asking the app around it to
+/// sleep. Answered at once, that loop ran flat out: a whole core, for as long as the
+/// toggle was on. This is also how late a vault can lock.
+#[cfg(target_os = "macos")]
+const SLEEP: f64 = 10.0;
+
+/// The `command` of what an extension sends to the application around it.
+#[cfg(target_os = "macos")]
+fn command(message: &objc2::runtime::AnyObject) -> Option<String> {
+    use objc2_foundation::{NSDictionary, NSString};
+    let dict = message.downcast_ref::<NSDictionary>()?;
+    let command = dict.objectForKey(&NSString::from_str("command"))?;
+    Some(command.downcast::<NSString>().ok()?.to_string())
+}
+
 /// The `{ command, data }` an extension sends to the application around it. Only
-/// Bitwarden's two clipboard commands are answered - the rest of its native messaging
-/// talks to the Bitwarden desktop app's own IPC, which is not us and never will be.
+/// Bitwarden's two clipboard commands are answered here; the two that wait, `sleep` and
+/// `showPopover`, are in the delegate. The rest of its native messaging talks to the
+/// Bitwarden desktop app's own IPC, which is not us and never will be.
 #[cfg(target_os = "macos")]
 fn app_message(
     message: &objc2::runtime::AnyObject,
@@ -747,15 +915,17 @@ fn app_message(
     let at = |k: &str| -> Option<objc2::rc::Retained<AnyObject>> {
         dict.objectForKey(&NSString::from_str(k))
     };
-    let command = at("command")?.downcast::<NSString>().ok()?.to_string();
-    match command.as_str() {
+    match command(message)?.as_str() {
         "copyToClipboard" => {
             let text = at("data")?.downcast::<NSString>().ok()?;
-            crate::clipboard::set_local_text(&text.to_string());
+            crate::clipboard::set_local_secret(&text.to_string());
             None
         }
         "readFromClipboard" => Some(NSString::from_str(&crate::clipboard::local_text()?)),
-        _ => None,
+        other => {
+            unanswered(other);
+            None
+        }
     }
 }
 
@@ -780,6 +950,7 @@ pub fn unload() -> Result<(), String> {
     let Some((controller, context)) = live::down() else {
         return Ok(());
     };
+    badges(None);
     unsafe { controller.unloadExtensionContext_error(&context) }
         .map_err(|e| e.localizedDescription().to_string())
 }
@@ -849,7 +1020,9 @@ pub async fn load(
     let at = stamp();
     let (tx, rx) = std::sync::mpsc::channel::<Result<Package, String>>();
 
+    let handle = app.clone();
     app.run_on_main_thread(move || {
+        let app = handle;
         let Some(mtm) = MainThreadMarker::new() else {
             let _ = tx.send(Err("not on the main thread".into()));
             return;
@@ -936,6 +1109,7 @@ pub async fn load(
                             let delegate = shim::Delegate::new(mtm);
                             controller.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
                             live::set(live::Held {
+                                app: app.clone(),
                                 controller: controller.clone(),
                                 context: None,
                                 facts: Package::default(),
@@ -1048,6 +1222,20 @@ pub async fn inspect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bitwarden_opens_web_pages_only_and_never_its_welcome() {
+        assert!(opens("https://vault.bitwarden.com/#/settings"));
+        assert!(!opens("https://bitwarden.com/browser-start/"));
+        for no in [
+            "webkit-extension://x/popup/index.html",
+            "file:///etc/hosts",
+            "-a",
+            "",
+        ] {
+            assert!(!opens(no), "{no}");
+        }
+    }
 
     #[test]
     fn http_is_granted_on_https_too_never_the_reverse_and_never_a_wildcard() {

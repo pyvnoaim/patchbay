@@ -215,11 +215,16 @@ pub async fn pick_list_file(app: tauri::AppHandle, folder: bool) -> Result<Optio
 }
 
 /// Opens the list, which is what "the config" means to someone editing devices by
-/// hand. Only the own config is created on the way: a missing shared list is an error.
+/// hand; `own` is this machine's file instead. Only the own config is created on the way:
+/// a missing shared list is an error.
 #[tauri::command]
-pub async fn open_config() -> Result<(), String> {
-    blocking(|| {
-        let p = list_file()?;
+pub async fn open_config(own: Option<bool>) -> Result<(), String> {
+    blocking(move || {
+        let p = if own == Some(true) {
+            patchbay::config_path()
+        } else {
+            list_file()?
+        };
         config::ensure_exists(&p)?;
         os_open(p.as_os_str())
     })

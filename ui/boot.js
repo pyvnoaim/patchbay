@@ -701,13 +701,19 @@ grip.addEventListener("pointerdown", (e) => {
 });
 
 // ── update ─────────────────────────────────────────────────────────────────
-// Once per launch, quiet unless there is something to install.
+// At launch and once a day, quiet unless there is something new. Asked hourly whether a
+// day has passed: one long timer stands still while a laptop sleeps, and a check that
+// failed gets its next try within the hour.
+const UPDATE_EVERY = 24 * 60 * 60 * 1000;
+let updateAsked = 0;
 async function offerUpdate() {
-  if (prefs.check_updates === false) return;
+  if (prefs.check_updates === false || Date.now() - updateAsked < UPDATE_EVERY) return;
   // `undefined` is the endpoint failing, `null` is it answering "nothing new".
   const offer = await invoke("update_check").catch(() => undefined);
-  if (offer !== undefined) checkedNow();
-  if (offer) showUpdate(offer);
+  if (offer === undefined) return;
+  updateAsked = Date.now();
+  checkedNow();
+  if (offer) takeUpdate(offer);
 }
 
 // The macOS menu's "Check for Updates…". The pill sits behind a sheet, so with
@@ -729,6 +735,24 @@ listen("menu:fill", fillFront).catch(() => {
   /* no capability, so the key on the tab is the only way in */
 });
 
+// Bitwarden asking for its window itself: a locked vault told to fill, a notice clicked.
+listen("webext:popup", () => {
+  if (modalOpen()) return;
+  bitwardenKey(tabsEl.querySelector(`[data-bw="${activeId}"]`) ?? $("vault"), true);
+}).catch(() => {
+  /* no capability: it opens from its key */
+});
+
+// How many logins Bitwarden has for a tab's page, worn by its key.
+listen("webext:badge", ({ payload: [id, text] }) => {
+  const s = sessions.get(id);
+  if (!s) return;
+  s.logins = text;
+  renderTabs();
+}).catch(() => {
+  /* no capability: the key fills all the same, without a count */
+});
+
 // Bitwarden for Mac updated while this ran, and was loaded again. A page already open
 // still holds the old build's scripts until it loads again.
 listen("webext:updated", ({ payload: v }) =>
@@ -743,16 +767,14 @@ listen("open:link", ({ payload: name }) => primary(name)).catch(() => {
   /* no capability, so a link only works on a cold start */
 });
 
-// The close button and ⌘Q, held by Rust until the window answers. What would end is
-// named, each with how long it has been open: a count said nothing about the tunnel
-// a database client is still using. `quit` is `app.exit`, so tunnels are still closed
-// on the way out.
+// Asked before anything that ends the app. What would end is named, each with how long it
+// has been open: a count said nothing about the tunnel a database client is still using.
 const KIND_SAID = { rdp: "remote desktop", vnc: "VNC" };
 const COMES_BACK = {
   always: "They reopen next time, as new logins.",
   never: "They won't reopen next time.",
 };
-listen("window:close", async () => {
+async function okToClose(verb) {
   const rows = [
     ...liveSessions().map((s) => [
       labelOf(s.name),
@@ -764,8 +786,13 @@ listen("window:close", async () => {
     ]),
   ];
   const note = COMES_BACK[prefs.reopen] ?? "You'll be offered them back next time.";
-  if (rows.length && !(await askFacts("Quit and close these?", note, rows, "Quit"))) return;
-  invoke("quit");
+  return !rows.length || (await askFacts(`${verb} and close these?`, note, rows, verb));
+}
+
+// The close button and ⌘Q, held by Rust until the window answers. `quit` is `app.exit`, so
+// tunnels are still closed on the way out.
+listen("window:close", async () => {
+  if (await okToClose("Quit")) invoke("quit");
 }).catch(() => {
   /* no capability - and then the close is held with nobody to answer it */
 });
@@ -778,7 +805,8 @@ listen("window:close", async () => {
 const REOPEN = {
   // A local shell is always a fresh one, so two of them come back as two.
   term: (t) => openSession(t.name, null, null, false, t.via, t.via === "local"),
-  web: (t) => openWebSession(t.name),
+  // Not waited for: the tab is there at once, and its page can be waiting on Bitwarden.
+  web: (t) => void openWebSession(t.name),
   sftp: (t) => openFilesSession(t.name),
   rdp: (t) => openRdpSession(t.name),
   vnc: (t) => openVncSession(t.name),
@@ -863,8 +891,9 @@ document.addEventListener("pointercancel", releasePress, true);
 // render there is.
 window.addEventListener("blur", releasePress);
 
-// Before the tabs come back: a web tab built without the controller never gets one,
-// because WebKit reads it when the view is created.
+// `openWebSession` waits for this: a web tab built without the controller never gets
+// one, because WebKit reads it when the view is created. Nothing else does, so a slow
+// Bitwarden doesn't hold up the shells and links beside it.
 async function startWebext() {
   if (!prefs.webext) return;
   const p = await invoke("webext_start").catch(alertish);
@@ -873,12 +902,15 @@ async function startWebext() {
 }
 
 // Errands run behind the first paint.
-load().then(startWebext).then(restoreTabs).then(takeLink).then(offerUpdate).then(offerSshCleanup);
+const listed = load();
+webextTried = listed.then(startWebext);
+listed.then(restoreTabs).then(takeLink).then(offerUpdate).then(offerSshCleanup);
 setInterval(refreshProbes, PROBE_EVERY);
 setInterval(pollList, PROBE_EVERY);
+setInterval(offerUpdate, 60 * 60 * 1000);
 setInterval(seePresence, PROBE_EVERY);
 // The config is hand-edited, so look on focus. Only a list that hashes differently is
-// reloaded: a full load() reads the shared list five times, slow on a share.
+// reloaded: a full load() reads the shared list three times, slow on a share.
 window.addEventListener("focus", () => {
   pollList();
   refreshProbes();

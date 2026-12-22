@@ -36,7 +36,9 @@
 
 // ── sidebar tree ───────────────────────────────────────────────────────────
 // "prod/eu/web" nests three deep; a jack counts toward every ancestor and every
-// branch it is filed in. One tree per vault: a folder is in one of them.
+// branch it is filed in. One tree per vault: a folder is in one of them. `here` is the
+// devices filed in the folder itself, gathered on this one pass: looking for them per
+// folder went through the whole list for each, on every render.
 const normPath = (f) =>
   f
     .split("/")
@@ -52,12 +54,20 @@ function buildTree(jacks, vault) {
   for (const [j, folder] of placed) {
     let level = root,
       path = "";
-    for (const part of normPath(folder).split("/").filter(Boolean)) {
+    const full = normPath(folder);
+    for (const part of full.split("/").filter(Boolean)) {
       path = path ? `${path}/${part}` : part;
       if (!level.has(part))
-        level.set(part, { name: part, path, members: new Set(), children: new Map() });
+        level.set(part, {
+          name: part,
+          path,
+          members: new Set(),
+          here: new Set(),
+          children: new Map(),
+        });
       const node = level.get(part);
       if (j) node.members.add(j.name);
+      if (j && path === full) node.here.add(j);
       level = node.children;
     }
   }
@@ -96,6 +106,7 @@ const keyAt = (i) => (shown[i] ? `${shown[i].name}\n${gkey(shownIn[i])}` : null)
 // The tree is the list: a folder unfolds to its folders and then its devices, and
 // `shown` is those device rows in the order they are drawn. A device filed in two
 // folders is two rows, which is why the selection is a row and not a name.
+let treeHtml = null; // the rows as last written
 function renderTree() {
   const live = new Set([...sessions.values()].filter((s) => !s.dead).map((s) => s.name));
   const rows = [];
@@ -114,11 +125,10 @@ function renderTree() {
       const order = (a, b) => pin(a) - pin(b) || collate(a.name, b.name);
       for (const node of [...level.values()].sort(order)) {
         const id = { path: node.path, vault };
-        const here = js.filter((j) => j.folders.some((f) => normPath(f) === node.path));
         rows.push(row(node, depth, live, id));
         if (!expanded.has(gkey(id))) continue;
         walk(node.children, depth + 1);
-        for (const j of here) rows.push(devRow(j, place(j, id), depth + 1, live, id));
+        for (const j of node.here) rows.push(devRow(j, place(j, id), depth + 1, live, id));
       }
     };
     walk(buildTree(js, vault), 0);
@@ -150,7 +160,11 @@ function renderTree() {
   const at = selKey === null ? -1 : shown.findIndex((_, i) => keyAt(i) === selKey);
   if (at < 0 && detailMode === "jack") detailMode = "group";
   sel = at < 0 ? Math.min(sel, Math.max(0, shown.length - 1)) : at;
-  treeEl.innerHTML = rows.join("");
+  // Laying the rows out is nearly all a render costs, and most change none of them (a
+  // sweep that found the same, a click on a device). Checked for being there too: a failed
+  // load empties the tree behind this.
+  const html = rows.join("");
+  if (html !== treeHtml || !treeEl.firstChild) treeEl.innerHTML = treeHtml = html;
   // The rows carry no selection of their own, so a tree is never left unpainted,
   // whoever asked for it.
   paintRows();
@@ -654,7 +668,7 @@ function tileHtml(t) {
       <span class="os"${tint ? ` style="color:${esc(tint)}"` : ""}>${j ? osIcon(j.os) : icon("folder")}</span>
       <b>${esc(t.label)}</b><small>${esc(t.kind)}</small><small${j ? ' class="fo-where"' : ""}>${esc(where)}</small>
     </button>
-    ${j ? `<button type="button" class="primary" data-go="${esc(t.name)}">${icon(gi)}${gt}</button>` : ""}
+    ${j ? `<button type="button" class="fo-go" data-go="${esc(t.name)}">${icon(gi)}${gt}</button>` : ""}
   </div>`;
 }
 
@@ -711,7 +725,7 @@ function renderGroup() {
         : ""
     }${!real && group?.vault === "team" && vaults.team ? ` · ${esc(vaults.team)}` : ""}${
       n && probing
-        ? ` · <span class="meter"><i style="width:${(up / n) * 100}%"></i></span>${up} of ${n} reachable from here${
+        ? ` · ${up ? `<span class="meter"><i style="width:${(up / n) * 100}%"></i></span>` : ""}${up} of ${n} reachable from here${
             rest ? `, ${rest} still checking` : ""
           }`
         : ""
@@ -997,8 +1011,8 @@ function renderJack(j, live) {
       ${
         // Who sees it, and the way to change that, where the answer is read.
         j.vault && !live
-          ? `<div class="d-row"><dt>seen</dt><dd>${
-              j.vault === "mine" ? "only on this machine" : "by everyone on the list"
+          ? `<div class="d-row"><dt>visible to</dt><dd>${
+              j.vault === "mine" ? "only this machine" : "everyone on the list"
             }<button class="linkish" data-act="move" data-tip="${
               j.vault === "mine"
                 ? "Everyone on the list will see it"
