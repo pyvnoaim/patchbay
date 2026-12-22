@@ -13,6 +13,10 @@
 //! asks the OS change counter first - NSPasteboard's `changeCount`,
 //! `GetClipboardSequenceNumber` - so a tick is one integer, and the text is only read
 //! once it moved. X11 has no counter, so there the text is the comparison.
+//!
+//! Only the desktop holding the keyboard is told of a local copy, as VNC does it. Every
+//! open session used to be, a tab in the background included, and a server may read what
+//! is on offer whenever it likes: one copied password was every desktop's.
 
 use ironrdp_cliprdr::backend::{ClipboardMessage, CliprdrBackend};
 use ironrdp_cliprdr::pdu::{
@@ -72,10 +76,18 @@ pub fn local_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
-/// Also the Bitwarden popup's Copy, which asks the app around the extension to do it.
 pub fn set_local_text(text: &str) {
     if let Ok(mut c) = arboard::Clipboard::new() {
         let _ = c.set_text(text);
+    }
+}
+
+/// The same for a password, marked so that clipboard managers keep it out of their history.
+#[cfg(target_os = "macos")]
+pub fn set_local_secret(text: &str) {
+    use arboard::SetExtApple as _;
+    if let Ok(mut c) = arboard::Clipboard::new() {
+        let _ = c.set().exclude_from_history().text(text);
     }
 }
 
@@ -101,19 +113,27 @@ pub fn local() -> Option<Content> {
 #[derive(Debug, Default)]
 pub struct State {
     pub seen: Option<Content>,
+    /// The canvas has the keyboard. Nothing is offered without it.
+    pub front: bool,
     /// The local path behind each descriptor last offered: the remote asks by index.
     offered: Vec<PathBuf>,
 }
 
 pub type LastSeen = std::sync::Arc<std::sync::Mutex<State>>;
 
-/// Starting from what is on the clipboard now: `on_ready` offers that, and the poll
-/// would offer it a second time.
-pub fn last_seen() -> LastSeen {
-    std::sync::Arc::new(std::sync::Mutex::new(State {
-        seen: local(),
-        offered: Vec::new(),
-    }))
+impl State {
+    /// The text a paste over there gets: what is on the clipboard now, but for a desktop
+    /// in the background only if that is what it was offered.
+    fn served(&self, now: Option<Content>) -> Option<String> {
+        match now {
+            Some(Content::Text(t))
+                if self.front || self.seen.as_ref() == Some(&Content::Text(t.clone())) =>
+            {
+                Some(t)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The message that puts `content` on offer to the remote.
@@ -371,8 +391,12 @@ impl Backend {
     }
 
     fn offer_local(&self) {
-        if let Some(c) = local() {
-            let msg = offer(&c, &mut self.last_seen.lock().unwrap());
+        let mut state = self.last_seen.lock().unwrap();
+        // Forgotten rather than offered: the next focus finds it new and offers it then.
+        state.seen = if state.front { local() } else { None };
+        let msg = state.seen.clone().map(|c| offer(&c, &mut state));
+        drop(state);
+        if let Some(msg) = msg {
             self.send(msg);
         }
     }
@@ -465,8 +489,9 @@ impl CliprdrBackend for Backend {
 
     /// The remote is pasting what was advertised: hand over the text now.
     fn on_format_data_request(&mut self, request: FormatDataRequest) {
-        let response = match (request.format, local()) {
-            (ClipboardFormatId::CF_UNICODETEXT, Some(Content::Text(text))) => {
+        let text = self.last_seen.lock().unwrap().served(local());
+        let response = match (request.format, text) {
+            (ClipboardFormatId::CF_UNICODETEXT, Some(text)) => {
                 FormatDataResponse::new_data(to_utf16(&text))
             }
             _ => FormatDataResponse::new_error(),
@@ -699,5 +724,19 @@ mod tests {
         let dir = scratch("cap");
         let files = [FileDescriptor::new("big").with_file_size(MAX_DOWNLOAD + 1)];
         assert!(fetch(&files, Some(dir)).is_none());
+    }
+
+    #[test]
+    fn a_desktop_in_the_background_gets_only_what_it_was_offered() {
+        let text = |t: &str| Some(Content::Text(t.into()));
+        let mut state = State {
+            seen: text("old"),
+            ..State::default()
+        };
+        assert_eq!(state.served(text("secret")), None);
+        assert_eq!(state.served(text("old")).as_deref(), Some("old"));
+        assert_eq!(state.served(None), None, "cleared since");
+        state.front = true;
+        assert_eq!(state.served(text("secret")).as_deref(), Some("secret"));
     }
 }

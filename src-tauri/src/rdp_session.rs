@@ -70,6 +70,8 @@ pub enum Input {
     },
     /// The window painted the last frame, so the next may go.
     Painted,
+    /// The canvas took the keyboard, or lost it: whether local copies are offered.
+    Focus(bool),
     /// The pane is a different size; ask the desktop to follow.
     Resize {
         width: u16,
@@ -80,7 +82,7 @@ pub enum Input {
 }
 
 impl Input {
-    /// [`Input::Resize`] and [`Input::Painted`] are not input events and are taken out
+    /// `Resize`, `Painted` and `Focus` are not input events and are taken out
     /// of the queue before this is called; `None` here would silently drop them.
     fn operation(self) -> Option<ironrdp_input::Operation> {
         use ironrdp_input::{MouseButton, MousePosition, Operation, Scancode, WheelRotations};
@@ -106,7 +108,7 @@ impl Input {
                     Operation::KeyReleased(c)
                 }
             }
-            Input::Resize { .. } | Input::Painted => return None,
+            Input::Resize { .. } | Input::Painted | Input::Focus(_) => return None,
         })
     }
 }
@@ -228,7 +230,7 @@ pub fn open(
     sound: Option<crate::sound::Speaker>,
 ) -> Result<Session, String> {
     let (to_session, clipboard) = std::sync::mpsc::channel();
-    let last_seen = crate::clipboard::last_seen();
+    let last_seen = crate::clipboard::LastSeen::default();
     let pipelines = Pipelines::default();
     let audio = sound.is_some();
     let (result, framed) = connect(
@@ -323,6 +325,11 @@ pub fn pump(
                     scale,
                 }) => resize = Some((width, height, scale)),
                 Ok(Input::Painted) => pending.painted = true,
+                Ok(Input::Focus(front)) => {
+                    last_seen.lock().unwrap().front = front;
+                    // Looked at afresh: a copy made while it was away moved no count here.
+                    poll.stamp = None;
+                }
                 Ok(i) => ops.extend(i.operation()),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Ok(()),
@@ -688,7 +695,7 @@ fn clipboard_frames(
 ) -> Result<Vec<Vec<u8>>, String> {
     let mut pending: Vec<ClipboardMessage> = inbox.try_iter().collect();
 
-    if poll.checked.elapsed() >= CLIPBOARD_POLL {
+    if last_seen.lock().unwrap().front && poll.checked.elapsed() >= CLIPBOARD_POLL {
         poll.checked = std::time::Instant::now();
         // The counter is the cheap question; the text is only read once it moved. With
         // no counter the text is the comparison, as before.

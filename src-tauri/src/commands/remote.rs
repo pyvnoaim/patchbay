@@ -315,6 +315,7 @@ pub fn rdp_input(
         },
         // Not input either: the session thread holds the next frame until this arrives.
         "painted" => rdp_session::Input::Painted,
+        "focus" => rdp_session::Input::Focus(down),
         // Not input, but it rides the same queue: the session thread is the only place
         // that may touch the socket.
         "resize" => rdp_session::Input::Resize {
@@ -408,7 +409,7 @@ pub fn vnc_input(
             down,
         },
         "painted" => vnc_session::Input::Painted,
-        "focus" => vnc_session::Input::Focus,
+        "focus" if down => vnc_session::Input::Focus,
         _ => return,
     };
     sessions.send(id, input);
