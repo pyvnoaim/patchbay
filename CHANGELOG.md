@@ -5,7 +5,7 @@ What changed for someone about to install, in plain sentences, newest first.
 update pill and the site all read it from here. A bullet starting `Security:` makes the
 pill say so.
 
-## Unreleased
+## 0.1.100 - 2026-12-22
 
 - Device icons keep their real colours in dark mode. Debian and others had turned pale pink.
 - Settings redrawn: Updates and Bitwarden say how they stand at a glance, and every page shares one look.
