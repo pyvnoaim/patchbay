@@ -5,27 +5,22 @@ What changed for someone about to install, in plain sentences, newest first.
 update pill and the site all read it from here. A bullet starting `Security:` makes the
 pill say so.
 
-## Unreleased
+## 0.1.99 - 2026-12-22
 
-- The team licence will be €48 per person a year, never more than €990 per company, instead of €249 flat. A shared list stays free until it goes on sale.
+- Security: only the remote desktop in front is offered what you copy. Every open RDP session could read it before, in the background too.
+- Closing a tab while it is still connecting ends the connection. A remote desktop used to stay logged in, unseen, until you quit.
+- With Bitwarden on, patchbay no longer keeps a processor core busy all the time, and shells open at launch without waiting for it.
 - Updates are checked daily, download by themselves and install when you quit, or when you click Restart. On Linux only Restart installs. Settings ▸ Updates turns it off.
 - On Windows, installing an update no longer closes your sessions without asking, or leaves tunnels running.
+- The Bitwarden key on a web tab shows how many logins you have saved for the page. When the page moved to an address that isn't in your list, the key offers to use that one.
+- Bitwarden's own links open in your browser, its window opens when it asks for it, and a fill inside a frame counts as filled.
+- A password copied in Bitwarden is marked so that clipboard apps keep it out of their history.
 - The window stays quick with a list of a thousand devices or more.
 - A team list on a network share loads faster, and a colleague saving at the same moment is no longer overwritten.
-- With Bitwarden on, patchbay no longer keeps a processor core busy all the time.
-- Shells and links open at launch without waiting for Bitwarden to load.
-- A Bitwarden fill in a login form inside a frame counts as filled, so the popup no longer opens after it.
-- The Bitwarden key on a web tab shows how many logins you have saved for the page.
-- A password copied in Bitwarden is marked so that clipboard apps keep it out of their history.
-- Security: only the remote desktop in front is offered what you copy. Every open RDP session could read it before, in the background too.
-- Bitwarden's window opens when Bitwarden itself asks for it, not only from its key.
-- Links in Bitwarden, such as Launch, Help and the web vault, open in your browser.
-- When a device sends its page to an address that isn't in your list, the Bitwarden key says so and offers to use that address.
 - Settings: Licence, Team, Config file and Appearance redrawn, and your own config file opens from there too.
-- Synology, QNAP and NETGEAR devices have an icon you can read.
-- Labels, quiet text and dark brand icons are easier to read in dark mode.
-- Closing a tab while it is still connecting ends the connection. A remote desktop used to stay logged in, unseen, until you quit.
+- Easier to read: quiet text and dark brand icons in dark mode, and the icons of Synology, QNAP and NETGEAR devices.
 - Small fixes to the layout: edges line up, floating bars share one shape, and the sidebar's scrollbar no longer covers the rows.
+- The team licence will be €48 per person a year, never more than €990 per company, instead of €249 flat. A shared list stays free until it goes on sale.
 
 ## 0.1.98 - 2026-12-16
 
