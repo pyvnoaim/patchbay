@@ -339,15 +339,29 @@ const contrast = (a, b) => {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
-const mix = (hex, target, t) => {
-  const ch = (i) => {
-    const from = parseInt(hex.substr(i, 2), 16);
-    const to = parseInt(target.substr(i, 2), 16);
-    return Math.round(from + (to - from) * t)
+/** The same hue at another lightness, 0 to 1. Lighter also means at least as vivid: mixing in
+    white turned Debian's red into a faded pink. A near-grey mark stays grey. */
+const atLight = (hex, to) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255);
+  const hi = Math.max(r, g, b);
+  const lo = Math.min(r, g, b);
+  const l = (hi + lo) / 2;
+  const d = hi - lo;
+  const own = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const s = own > 0.25 && to > l ? Math.max(own, 0.85) : own;
+  const h = !d ? 0 : hi === r ? (g - b) / d + 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const ch = (n) => {
+    const k = (n + h * 2) % 12;
+    const v = to - s * Math.min(to, 1 - to) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255)
       .toString(16)
       .padStart(2, "0");
   };
-  return `#${ch(1)}${ch(3)}${ch(5)}`;
+  return `#${ch(0)}${ch(8)}${ch(4)}`;
+};
+const lightness = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16) / 255);
+  return (Math.max(...c) + Math.min(...c)) / 2;
 };
 
 // The attribute, not `prefers-color-scheme`: our own `color-scheme` makes that echo the last pin.
@@ -357,14 +371,13 @@ const onDark = () => document.documentElement.dataset.theme !== "light";
 function readable(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   const dark = onDark();
-  // What a row actually sits on: dark, the vibrancy, far lighter than --bg; light, --bg.
-  // Hex, because contrast() needs one.
-  const surface = dark ? "#4a4a4a" : "#f4f4f6";
-  const toward = dark ? "#ffffff" : "#000000";
+  // What a row actually sits on: light, --bg; dark, the vibrancy, which runs from near black to
+  // mid grey with the desktop behind it. The middle: measured at its lightest, every mark paled.
+  const surface = dark ? "#3c3c3c" : "#f4f4f6";
   let out = hex;
-  for (let t = 0; t <= 0.9; t += 0.1) {
-    out = mix(hex, toward, t);
+  for (let l = lightness(hex); dark ? l <= 0.95 : l >= 0.05; l += dark ? 0.02 : -0.02) {
     if (contrast(out, surface) >= 3) break;
+    out = atLight(hex, l);
   }
   return out;
 }
