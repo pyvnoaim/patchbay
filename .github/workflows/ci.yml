@@ -215,6 +215,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
+      - uses: actions/checkout@v6
       # A bundle whose resources aren't sealed is "damaged" to Gatekeeper once it has
       # been downloaded, with no Open Anyway; --strict is the check that tells them apart.
       - if: runner.os == 'macOS'
@@ -230,6 +231,11 @@ jobs:
             # The executable keeps the crate's name, patchbay-app, not the product's.
             lipo -archs /Applications/patchbay.app/Contents/MacOS/patchbay-app | grep -q "$want"
           done
+          # The one-line install, on this draft: also proves its key is still the updater's.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p 'patchbay_*.app.tar.gz*'
+          mkdir line
+          PATCHBAY_FROM="file://$PWD" PATCHBAY_TO="$PWD/line" sh install.sh
+          test -d line/patchbay.app
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

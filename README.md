@@ -67,11 +67,8 @@ Your `ssh` agent and `~/.ssh/config` do the rest.
 It updates itself from then on. Or from a terminal:
 
 ```sh
-# macOS, Apple Silicon
-curl -fsSLo /tmp/patchbay.app.tar.gz https://github.com/pyvnoaim/patchbay/releases/latest/download/patchbay_aarch64.app.tar.gz && tar -xzf /tmp/patchbay.app.tar.gz -C /Applications && open /Applications/patchbay.app
-
-# macOS, Intel
-curl -fsSLo /tmp/patchbay.app.tar.gz https://github.com/pyvnoaim/patchbay/releases/latest/download/patchbay_x64.app.tar.gz && tar -xzf /tmp/patchbay.app.tar.gz -C /Applications && open /Applications/patchbay.app
+# macOS, either kind: checks the signature, then installs and opens it
+curl -fsSL https://github.com/pyvnoaim/patchbay/raw/main/install.sh | sh
 
 # Linux, Debian/Ubuntu
 curl -fsSLo /tmp/patchbay.deb https://github.com/pyvnoaim/patchbay/releases/latest/download/patchbay_amd64.deb && sudo apt install /tmp/patchbay.deb
@@ -84,8 +81,9 @@ mkdir -p ~/.local/bin && curl -fsSLo ~/.local/bin/patchbay https://github.com/py
 <summary>First launch, requirements and platform notes</summary>
 
 **macOS.** The app isn't notarized, so a `.dmg` from the browser is refused on first
-launch. Open it once, then System Settings → Privacy & Security → Open Anyway. The
-`curl` line skips this: `curl` doesn't mark downloads as quarantined.
+launch. Open it once and click Done, then System Settings → Privacy & Security → Open
+Anyway. The `curl` line skips this: `curl` doesn't mark downloads as quarantined, and
+[`install.sh`](install.sh) checks the same signature the app's updater does.
 
 **Windows.** You need the OpenSSH Client, which ships with Windows 10/11 (Settings →
 Apps → Optional Features if missing). Its agent is off by default, so a key with a
