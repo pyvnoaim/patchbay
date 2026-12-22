@@ -627,6 +627,11 @@ pub async fn set_folders(name: String, folders: Vec<String>) -> Result<(), Strin
 #[tauri::command]
 pub async fn set_url(name: String, url: String) -> Result<(), String> {
     blocking(move || {
+        // The page chose this address, so it is held to the rule a tab is opened by.
+        let to: tauri::Url = url.parse().map_err(|e| format!("\"{url}\": {e}"))?;
+        if super::web::public_cleartext(&to) {
+            return Err(format!("\"{url}\" is plain http to a public address"));
+        }
         let (file, key) = file_for(&name)?;
         config::set_url_at(&file, &key, &url)
     })

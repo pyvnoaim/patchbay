@@ -101,7 +101,7 @@ pub async fn open_web_view(
 ) -> Result<String, String> {
     let (resolved, url) = web_url_of(&name)?;
     let parsed: tauri::Url = url.parse().map_err(|e| format!("\"{url}\": {e}"))?;
-    if parsed.scheme() == "http" && !parsed.host_str().is_some_and(is_private_host) {
+    if public_cleartext(&parsed) {
         os_open(url.as_ref())?;
         return Err(format!(
             "\"{url}\" is plain http to a public address - patchbay opens cleartext \
@@ -301,6 +301,12 @@ fn web_reachable(url: &str, trusted: bool) -> Result<(), String> {
             format!("\"{url}\": {why}")
         }
     })
+}
+
+/// Plain http to anywhere but the user's own network: never a tab, and never an address
+/// Bitwarden is granted from the key's offer.
+pub fn public_cleartext(url: &tauri::Url) -> bool {
+    url.scheme() == "http" && !url.host_str().is_some_and(is_private_host)
 }
 
 /// Cleartext is LAN-only. `Info.plist` has to turn ATS off for web content to allow
@@ -857,6 +863,13 @@ mod tests {
             "100.128.0.1",
         ] {
             assert!(!is_private_host(theirs), "{theirs:?} is not");
+        }
+        for (url, yes) in [
+            ("http://example.com", true),
+            ("https://example.com", false),
+            ("http://192.168.1.4", false),
+        ] {
+            assert_eq!(public_cleartext(&url.parse().unwrap()), yes, "{url}");
         }
     }
 
