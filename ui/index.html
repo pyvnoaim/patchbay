@@ -324,7 +324,6 @@
           <!-- The sections, grouped by what you came to do. -->
           <nav class="setnav" id="setnav">
             <div class="setnav-title" id="set-title">Settings</div>
-            <div class="setnav-note">Changes save as you make them</div>
             <div class="setnav-g">General</div>
             <button type="button" data-pane="devices" data-icon="server">Devices</button>
             <button type="button" data-pane="appearance" data-icon="monitor">Appearance</button>
@@ -420,18 +419,35 @@
 
             <section class="pane" data-pane="snippets" hidden>
               <div class="d-sec">Snippets</div>
-              <div id="snip-rows"></div>
-              <button type="button" class="ghost" id="snip-add"></button>
-              <button type="button" class="ghost" id="snip-common"></button>
+              <div class="setgroup snips">
+                <div id="snip-rows"></div>
+                <div class="snip-foot">
+                  <button type="button" class="flat" id="snip-add"></button>
+                  <button type="button" class="flat" id="snip-common"></button>
+                </div>
+              </div>
               <p class="page-note">
-                Typed at the prompt, never run: Enter stays yours. <code>{host}</code>,
-                <code>{user}</code>, <code>{port}</code> and <code>{name}</code> come from the
-                device. <code>{?unit}</code> is a blank asked for when you pick it, with the word
-                after <code>?</code> as the question. Leave it empty to finish the line yourself.
+                Typed at the prompt, never run: Enter stays yours.
                 <span id="snip-vaults" hidden
                   >Mine is only for you, Team is for everyone on the shared list.</span
                 >
               </p>
+              <div class="setlabel">Blanks</div>
+              <div class="setgroup">
+                <div class="setrow blank">
+                  <span><b>From the device</b> Filled in from the one you are on.</span>
+                  <div>
+                    <code>{host}</code><code>{user}</code><code>{port}</code><code>{name}</code>
+                  </div>
+                </div>
+                <div class="setrow blank">
+                  <span
+                    ><b>Asked each time</b> The word after <code>?</code> is the question. Leave the
+                    answer empty to finish the line yourself.</span
+                  >
+                  <div><code>{?unit}</code></div>
+                </div>
+              </div>
             </section>
 
             <section class="pane" data-pane="team" hidden>
@@ -529,31 +545,41 @@
                  capability. `.rtsz` is XML despite the z. -->
                 <label class="source">
                   <input type="file" id="imp-royal" accept=".rtsz,.rts,.xml" hidden />
-                  <span class="si" data-icon="file-pen-line"></span>
+                  <span class="filemark" data-icon="file-pen-line"></span>
                   <b>Royal TS</b>
-                  <span>a <code>.rtsz</code> document</span>
+                  <span>Folders, ports and all, from a <code>.rtsz</code> document.</span>
                   <span class="go" data-idle="Choose a file…">Choose a file…</span>
                 </label>
                 <button type="button" class="source" id="imp-ssh">
-                  <span class="si" data-icon="square-terminal"></span>
+                  <span class="filemark" data-icon="square-terminal"></span>
                   <b>ssh config</b>
-                  <span><code>~/.ssh/config</code></span>
+                  <span>The hosts already in <code>~/.ssh/config</code>.</span>
                   <span class="go" data-idle="Read it">Read it</span>
                 </button>
               </div>
-              <p class="page-note">You tick what comes across. Passwords never do.</p>
+              <p class="page-note">
+                Nothing is added until you have ticked it. Passwords stay behind: an import never
+                reads them.
+              </p>
               <p class="sheet-err" id="imp-perr" hidden></p>
             </section>
 
             <section class="pane" data-pane="webext" hidden>
               <div class="d-sec">Bitwarden</div>
+              <div class="liccard updcard" id="bw-card">
+                <span class="lic-seal" data-icon="key-round"></span>
+                <div class="lic-top">Bitwarden<span class="lic-pill" id="bw-pill"></span></div>
+                <div class="lic-name" id="bw-state"></div>
+                <div class="lic-said" id="webext-said" role="status"></div>
+              </div>
               <div class="setgroup">
                 <label class="opt"
                   ><input type="checkbox" name="webext" />
                   <span
                     ><b>Fill logins with Bitwarden</b> Uses your installed Bitwarden. patchbay never
-                    sees your vault.<span class="opt-said" id="webext-said"></span></span
-                ></label>
+                    sees your vault.</span
+                  ></label
+                >
                 <div class="setrow">
                   <span
                     ><b>Your own server</b> A self-hosted Bitwarden or Vaultwarden. Empty is
@@ -573,32 +599,30 @@
             <section class="pane" data-pane="updates" hidden>
               <div class="d-sec">Updates</div>
               <!-- Version first, because that is what the pane is opened to read. -->
-              <div class="upd-row">
-                <div class="upd-name">
-                  <span id="appversion">patchbay</span>
+              <div class="liccard updcard" id="upd-card">
+                <span class="lic-seal" id="upd-seal"></span>
+                <div class="lic-top">patchbay<span class="lic-pill" id="upd-pill"></span></div>
+                <div class="lic-name" id="appversion"></div>
+                <div class="updfoot">
+                  <div class="lic-said" id="update-said" role="status"></div>
                   <button type="button" class="ghost" id="page-checkupdate"></button>
                 </div>
-                <p class="upd-note" id="update-said"></p>
               </div>
               <div class="setgroup">
                 <label class="opt"
                   ><input type="checkbox" name="check_updates" />
-                  <span
-                    ><b>Check every day</b> At launch and once a day. Off, the button above is the
-                    only check.</span
-                  ></label
+                  <span><b>Check every day</b> At launch, then once a day.</span></label
                 >
                 <label class="opt"
                   ><input type="checkbox" name="auto_update" />
                   <span
-                    ><b>Download by itself</b> Ready when you are, and never restarts you. Off,
-                    nothing installs until you say so.</span
+                    ><b>Download by itself</b> Never restarts you in the middle of your work.</span
                   ></label
                 >
               </div>
               <p class="page-note">
-                Updates are patchbay's only outbound requests. What comes back is verified against a
-                key built into this app.
+                Updates are patchbay's only outbound requests, verified against a key built into the
+                app.
               </p>
             </section>
 
@@ -665,7 +689,7 @@
 
             <!-- Filled by openSettings: the labels read ⌘ or Ctrl off the platform. -->
             <section class="pane" data-pane="keys" hidden>
-              <div class="d-sec">Keyboard shortcuts</div>
+              <div class="d-sec">Shortcuts</div>
               <div id="keylist"></div>
             </section>
           </div>

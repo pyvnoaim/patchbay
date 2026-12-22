@@ -697,34 +697,53 @@ slClean.addEventListener("click", async () => {
   }
 });
 
+// The version card in Settings. With no words of its own it says how things stand.
+function sayUpdate(line, state) {
+  const v = upOffer?.version;
+  state ??= v ? (upReady === v ? "ready" : "new") : lastChecked ? "current" : "unknown";
+  const [pill, seal, words] = {
+    unknown: ["Not checked yet", "rotate-cw", "Nothing asked since patchbay opened."],
+    busy: ["Checking", "rotate-cw", ""],
+    failed: ["No answer", "circle-off", ""],
+    current: ["Up to date", "badge-check", `Checked at ${lastChecked}`],
+    ready: [
+      "Ready",
+      "download",
+      upOnQuit
+        ? `${v} installs when you quit.`
+        : `${v} is ready. Close Settings to restart into it.`,
+    ],
+    new: ["Update available", "download", `Close Settings to install ${v}.`],
+  }[state];
+  $("upd-card").dataset.state = state;
+  $("upd-pill").textContent = pill;
+  $("upd-seal").innerHTML = icon(seal);
+  $("update-said").textContent = line ?? words;
+  $("page-checkupdate").disabled = state === "busy";
+}
+
 // A check someone asked for answers either way; the daily one stays quiet unless there is
 // something new. `said` is the line beside the settings button, because the pill is hidden
 // behind that sheet.
 async function checkUpdates(said) {
-  const say = (m) => said && (said.textContent = m);
-  say("Checking…");
+  const say = (m, state) => said && sayUpdate(m, state);
+  say("Asking for the newest version…", "busy");
   try {
     const offer = await invoke("update_check");
-    const at = checkedNow();
+    checkedNow();
     if (offer) {
       upClosed = "";
       if (prefs.auto_update !== false && upReady !== offer.version) {
-        say(`Downloading ${offer.version}…`);
+        say(`Downloading ${offer.version}…`, "busy");
       }
       await takeUpdate(offer);
-      return say(
-        upReady !== offer.version
-          ? `${offer.version} is available. Close Settings to install it.`
-          : upOnQuit
-            ? `${offer.version} is ready, and installs when you quit.`
-            : `${offer.version} is ready. Close Settings to restart into it.`,
-      );
+      return say();
     }
     const now = await invoke("app_version").catch(() => "");
-    say(`Up to date, checked at ${at}`);
+    say();
     if (!said) flash(now ? `patchbay ${now} is the latest` : "patchbay is up to date");
   } catch (e) {
-    say(`Couldn't check: ${e}`);
+    say(`Couldn't check: ${e}`, "failed");
     if (!said) flash("Couldn't check for updates", true);
   }
 }
@@ -1562,7 +1581,7 @@ function keysHtml() {
   return groups
     .map(
       ([title, rows]) =>
-        `<div class="keygroup"><div class="keytitle">${esc(title)}</div>${rows
+        `<div class="setlabel">${esc(title)}</div><div class="setgroup">${rows
           .map(
             ([what, keys]) =>
               `<div class="keyrow"><span>${esc(what)}</span><span class="keys">${keys.map(k).join("")}</span></div>`,
@@ -1621,9 +1640,9 @@ async function openSettings(pane) {
   $("page-checkupdate").innerHTML = `${icon("rotate-cw")}Check for updates`;
   $("page-forget").innerHTML = `${icon("trash-2")}Forget all`;
   // When the last check happened is still true; its answer is not.
-  $("update-said").textContent = lastChecked ? `Checked at ${lastChecked}` : "Not checked yet.";
+  sayUpdate();
   invoke("app_version")
-    .then((v) => ($("appversion").textContent = `patchbay ${v}`))
+    .then((v) => ($("appversion").textContent = v))
     .catch(() => ($("appversion").textContent = "patchbay"));
   $("cfgpath").textContent = homely(cfgPath);
   $("ownpath").textContent = homely(ownPath);
@@ -1814,11 +1833,11 @@ function renderSnips() {
       <input data-si="${i}" data-k="name" spellcheck="false" placeholder="name" aria-label="Name" value="${esc(s.name)}" />
       <input data-si="${i}" data-k="text" class="mono" spellcheck="false" placeholder="what gets typed" aria-label="Text" value="${esc(s.text)}" />
       ${pick(s, i)}
-      <button type="button" class="flat" data-sdel="${i}" aria-label="Remove">${icon("x")}</button>
+      <button type="button" class="flat" data-sdel="${i}" aria-label="Remove">${icon("trash-2")}</button>
     </div>`,
         )
         .join("")
-    : `<p class="page-note">None yet.</p>`;
+    : `<p class="page-note snip-none">Lines you type often, one click away in any shell.</p>`;
   $("snip-add").innerHTML = `${icon("plus")}Add a snippet`;
   const missing = commonMissing();
   $("snip-common").hidden = !missing.length;
@@ -1919,7 +1938,14 @@ $("team-copies").addEventListener("click", async () => {
 // WKWebExtension won't take says so here instead of leaving a toggle that does nothing.
 async function sayWebext() {
   const said = $("webext-said");
-  said.textContent = "Reading…";
+  const say = (state, pill, name, line) => {
+    $("bw-card").dataset.state = state;
+    $("bw-pill").textContent = pill;
+    $("bw-state").textContent = name;
+    said.textContent = line;
+  };
+  say("busy", "Checking", "Looking for Bitwarden", "");
+  delete said.dataset.tip;
   try {
     // Started when the toggle is on, so the answer describes what is *running*
     // rather than what is merely on disk. A second start just reports.
@@ -1929,13 +1955,14 @@ async function sayWebext() {
     webextRunning = p.loaded;
     renderTabs();
     const bad = p.errors.length ? ` · ${p.errors.length} warning(s)` : "";
-    const state = p.loaded
-      ? `running over ${p.hosts} device${p.hosts === 1 ? "" : "s"}`
-      : "not running";
-    said.textContent = `${p.name} ${p.version} · ${state}${bad}`;
+    const what = `${p.name} ${p.version}${bad}`;
+    if (p.loaded) {
+      say("current", "On", `Ready on ${p.hosts} device${p.hosts === 1 ? "" : "s"}`, what);
+    } else if (on) say("failed", "Not running", "Bitwarden didn't start", what);
+    else say("off", "Off", "Installed, not in use", what);
     said.dataset.tip = p.errors.join("\n");
   } catch (err) {
-    said.textContent = String(err);
+    say("failed", "Not available", "Can't use Bitwarden", String(err));
   }
 }
 
