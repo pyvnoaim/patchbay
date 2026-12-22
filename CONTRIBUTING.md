@@ -1,5 +1,7 @@
 # Contributing
 
+A security problem goes through [SECURITY.md](SECURITY.md), never a public issue.
+
 ## Setup
 
 Node 22+ and Rust (`rustup`), plus Tauri's Linux packages on Linux (listed in
@@ -56,6 +58,6 @@ written. The full rules and their reasons are in [CLAUDE.md](CLAUDE.md).
 
 `npm run bump 0.1.0`, commit `release 0.1.0`, push `main`. No tag. CI builds macOS,
 Windows and Linux into a draft release, installs each, and publishes once every leg
-passes. From then on installed copies download it at their next daily check and install it
-on quit, so a published release can't be called back. The notes are `CHANGELOG.md`'s
-`## Unreleased` section, written for someone about to install.
+passes. Installed copies download it at their next daily check and install it on quit, so a
+published release can't be called back. The notes are `CHANGELOG.md`'s `## Unreleased`
+section, written for someone about to install.

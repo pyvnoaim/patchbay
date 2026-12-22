@@ -47,6 +47,7 @@ Your `ssh` agent and `~/.ssh/config` do the rest.
 | **Sessions in tabs** | Your system `ssh` on a real pty, so agent, `~/.ssh/config` and host-key prompts just work. A local shell too. |
 | **Remote desktop** | RDP and VNC decoded in-app in pure Rust, H.264 on the OS decoder. Or hand off to your own client. |
 | **Web UIs and files** | A device's admin page in a tab beside its shell. Browse, upload and edit files over `sftp`. |
+| **Bitwarden** | On macOS 15.4 and up, the Bitwarden you have installed fills the logins on web UIs. patchbay never sees the vault. |
 | **Jump chains** | `db → web → bastion` becomes one `ssh -J`. "Find the break" names the hop that stopped answering. |
 | **Mine and Team** | Your devices beside the team's shared list, on a drive you already have. No server, no account. |
 | **Team host keys** | A first connect is checked against the key a colleague already trusted. |
@@ -163,6 +164,11 @@ and why, and on macOS and Windows can add it to the system trust store, like a b
 **Always trust**. Linux has no single store the webview reads, so a self-signed device
 opens in your browser there. Plain `http` works on your own network only.
 
+**Bitwarden** is off until you turn it on in Settings ▸ Bitwarden, where your own server
+goes too. It needs macOS 15.4 and Bitwarden for Mac. The key on a web tab fills the login
+and shows how many you have saved for that page, and a right-click opens the vault. It
+can fill only on the addresses in your list.
+
 ## A team
 
 Put the file in a folder you already share and point Settings ▸ Team at it. Colleagues
@@ -211,10 +217,9 @@ can't share, so there a password-only device can't be browsed.
 - **Find**: ⌘F searches scrollback. Off macOS every window chord is Ctrl+Shift, because
   plain Ctrl belongs to the shell.
 - **Session logs**, off by default, go to `logs/` beside the config.
-- **Updates** are checked daily and download by themselves. They go in when you quit or
-  click **Restart**, never in the middle of your work. On Linux, and wherever installing
-  needs an administrator's password, only **Restart** installs. Settings ▸ Updates turns
-  off the check, the download or both.
+- **Updates** are checked daily, download by themselves and go in when you quit or click
+  **Restart**. On Linux, and wherever installing needs an administrator's password, only
+  **Restart** installs. Settings ▸ Updates turns either off.
 
 ## What it deliberately isn't
 

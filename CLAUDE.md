@@ -29,7 +29,7 @@ map, the commands and the rules that cut across files.
 - `CHANGELOG.md`: the release notes, written only here, for someone about to install.
 - `TODO.md`: next and ideas. A line leaves when it ships (into the changelog) or is decided against. No plan files: the code says what was built.
 - `scripts/`: one-job node scripts via npm, never imported by the app. `dev.mjs` is the single local entry point. `draw.mjs` is the exception: PNG writer and SDF helpers shared by `icon.mjs` and `dmg.mjs`, so neither needs an image dependency. `notes.mjs` is CI's: one version's changelog section.
-- `LICENSE`: free for one person, team licence for a shared list. 0.1.58 and earlier stay [PolyForm Perimeter](https://polyformproject.org/licenses/perimeter/1.0.1). `licence.rs` asks for nothing until `ON_SALE` turns on. `TODO.md` has the steps left.
+- `LICENSE`: free for one person, team licence for a shared list. 0.1.58 and earlier stay [PolyForm Perimeter](https://polyformproject.org/licenses/perimeter/1.0.1). `licence.rs` asks for nothing until `ON_SALE` turns on. `TODO.md` has what is left to build. Prices, plans and doubts about selling don't go in this repo: it is public.
 
 ## Commands
 
