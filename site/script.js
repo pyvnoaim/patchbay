@@ -723,15 +723,21 @@
     return "mac-arm";
   }
 
-  // The button points at the releases page until the build is known, then straight at the file.
-  var btn = menu.parentNode.querySelector(".btn");
+  if (os === "mac") {
+    document.querySelectorAll("[data-mac]").forEach(function (el) {
+      el.hidden = false;
+    });
+  }
 
   function mark(key) {
     var row = menu.querySelector('[data-for="' + key + '"]');
     if (!row) return;
     row.setAttribute("data-here", "");
     menu.insertBefore(row, menu.firstElementChild);
-    if (btn) btn.href = row.href;
+    // The buttons point at the releases page until the build is known, then straight at the file.
+    document.querySelectorAll("[data-dl]").forEach(function (a) {
+      a.href = row.href;
+    });
   }
 
   if (os !== "mac") return mark(os);
@@ -746,6 +752,42 @@
       mark(macArch());
     });
 })();
+
+// What a Mac says on the first open, shown while the download runs: a browser marks the file, and
+// the builds aren't notarized. The link never waits for this.
+(function () {
+  var box = document.getElementById("firstopen");
+  if (!box || !box.showModal) return;
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest('a[href$=".dmg"], [data-first-open]')) return;
+    if (!box.open) box.showModal();
+  });
+  // A click on the backdrop reports the dialog as its target, so only the position tells.
+  box.addEventListener("click", function (e) {
+    var r = box.getBoundingClientRect();
+    var inside =
+      e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (e.target === box && !inside) box.close();
+  });
+})();
+
+document.querySelectorAll(".oneline").forEach(function (b) {
+  var said = b.querySelector("span");
+  b.addEventListener("click", function () {
+    navigator.clipboard.writeText(b.querySelector("code").textContent).then(
+      function () {
+        said.textContent = "Copied";
+        setTimeout(function () {
+          said.textContent = "Copy";
+        }, 1600);
+      },
+      function () {
+        // Refused: select it instead, so ⌘C does.
+        getSelection().selectAllChildren(b.querySelector("code"));
+      },
+    );
+  });
+});
 
 // The changelog, fetched from the releases API when the section scrolls into view. Drafts are
 // invisible without a token, so a release appears here when it is published.

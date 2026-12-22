@@ -52,7 +52,9 @@
           <a class="sm" href="#changelog">Changelog</a>
           <a class="sm" href="#free">Pricing</a>
           <div class="dl">
-            <a class="btn solid" href="https://github.com/pyvnoaim/patchbay/releases">Download</a>
+            <a class="btn solid" data-dl href="https://github.com/pyvnoaim/patchbay/releases"
+              >Download</a
+            >
             <div class="dlmenu">
               <a
                 class="dlrow"
@@ -154,7 +156,7 @@
         <h1>Every server,<br />one tab away.</h1>
         <p class="lede">One list your team shares, <span class="keep">no passwords in it.</span></p>
         <div class="cta">
-          <a class="btn solid" href="https://github.com/pyvnoaim/patchbay/releases">
+          <a class="btn solid" data-dl href="https://github.com/pyvnoaim/patchbay/releases">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -199,6 +201,10 @@
             </svg>
           </span>
         </div>
+        <button class="oneline" type="button" data-mac hidden>
+          <code>curl -fsSL https://github.com/pyvnoaim/patchbay/raw/main/install.sh | sh</code
+          ><span aria-live="polite">Copy</span>
+        </button>
 
         <div class="full">
           <div class="shot">
@@ -1616,7 +1622,9 @@
                   ><span>Every update</span>
                 </li>
               </ul>
-              <a class="btn line" href="https://github.com/pyvnoaim/patchbay/releases">Download</a>
+              <a class="btn line" data-dl href="https://github.com/pyvnoaim/patchbay/releases"
+                >Download</a
+              >
             </div>
             <div class="price team">
               <h3>Team</h3>
@@ -1675,7 +1683,7 @@
         <div class="col">
           <h2>Ready in a minute.</h2>
           <p class="lede">Free for one person, on every machine you use.</p>
-          <a class="btn solid" href="https://github.com/pyvnoaim/patchbay/releases">
+          <a class="btn solid" data-dl href="https://github.com/pyvnoaim/patchbay/releases">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -1691,6 +1699,13 @@
             </svg>
             Download patchbay
           </a>
+          <div class="term">
+            <p>Or on a Mac, in Terminal. No first open to unblock:</p>
+            <button class="oneline" type="button">
+              <code>curl -fsSL https://github.com/pyvnoaim/patchbay/raw/main/install.sh | sh</code
+              ><span aria-live="polite">Copy</span>
+            </button>
+          </div>
           <div class="plats">
             <span
               ><svg class="plat" data-os="macos" viewBox="0 0 24 24" fill="currentColor" role="img">
@@ -1725,9 +1740,8 @@
             <details>
               <summary>If your computer blocks the first open</summary>
               <p>
-                <b>macOS</b> blocks the first open, since the builds aren't notarised: System
-                Settings &#9656; Privacy &amp; Security &#9656;
-                <span class="keep">Open Anyway</span>, once.
+                <b>macOS</b> asks for one extra step, since Apple hasn't checked the builds:
+                <button class="aslink" type="button" data-first-open>see how</button>.
               </p>
               <p>
                 <b>Windows</b> does the same through SmartScreen: More info &#9656;
@@ -1750,6 +1764,61 @@
         </div>
       </div>
     </section>
+
+    <!-- Opened by a click on a Mac download, which goes ahead behind it. -->
+    <dialog class="firstopen" id="firstopen" aria-labelledby="fo-h">
+      <form method="dialog"><button class="x" aria-label="Close">&times;</button></form>
+      <h2 id="fo-h">Your Mac will ask once.</h2>
+      <p class="lede">Apple hasn't checked patchbay, so the first open takes three steps.</p>
+      <ol>
+        <li>
+          <div class="pic" aria-hidden="true">
+            <span class="ic"
+              ><svg viewBox="283 283 458 458" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="M386 386 Q430 606 638 638" stroke-width="30" stroke-linecap="round" />
+                <g stroke-width="42">
+                  <circle cx="386" cy="386" r="74" />
+                  <circle cx="638" cy="386" r="74" />
+                  <circle cx="386" cy="638" r="74" />
+                  <circle cx="638" cy="638" r="74" />
+                </g>
+                <g fill="currentColor" stroke="none">
+                  <circle cx="386" cy="386" r="30" />
+                  <circle cx="638" cy="638" r="30" />
+                </g></svg></span
+            ><i class="lead"></i><span class="fold"></span>
+          </div>
+          <b>Drag it over</b>
+          <span>Open the download and pull patchbay onto Applications.</span>
+        </li>
+        <li>
+          <div class="pic" aria-hidden="true">
+            <span class="alert"><b>&ldquo;patchbay&rdquo; Not Opened</b><em>Done</em></span>
+          </div>
+          <b>Open it, click Done</b>
+          <span>Not Move to Trash. The block is expected.</span>
+        </li>
+        <li>
+          <div class="pic" aria-hidden="true">
+            <span class="row"><b>&ldquo;patchbay&rdquo; was blocked</b><em>Open Anyway</em></span>
+          </div>
+          <b>Click Open Anyway</b>
+          <span>In Privacy &amp; Security, near the bottom.</span>
+        </li>
+      </ol>
+      <a
+        class="btn solid"
+        href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"
+        >Open Privacy &amp; Security</a
+      >
+      <div class="term">
+        <p>Or skip all three, in Terminal:</p>
+        <button class="oneline" type="button">
+          <code>curl -fsSL https://github.com/pyvnoaim/patchbay/raw/main/install.sh | sh</code
+          ><span aria-live="polite">Copy</span>
+        </button>
+      </div>
+    </dialog>
 
     <footer>
       <div class="wrap">
