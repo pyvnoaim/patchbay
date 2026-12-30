@@ -5,6 +5,11 @@ What changed for someone about to install, in plain sentences, newest first.
 update pill and the site all read it from here. A bullet starting `Security:` makes the
 pill say so.
 
+## Unreleased
+
+- Back and forward sit at the top of the sidebar, closer together, and the tabs get the room they took.
+- The device list reaches closer to the buttons under it, and its scrollbar no longer fades out at the ends.
+
 ## 0.1.101 - 2026-12-30
 
 - Security: a device page's "Really delete?" in a web tab is asked again. It counted as Yes before, without being shown.

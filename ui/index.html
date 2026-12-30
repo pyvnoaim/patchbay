@@ -10,7 +10,12 @@
   <body>
     <div id="app" hidden>
       <aside id="side">
-        <div class="drag" data-tauri-drag-region></div>
+        <div class="drag" data-tauri-drag-region>
+          <div class="navbtns">
+            <button class="chip" id="navback"></button>
+            <button class="chip" id="navfwd"></button>
+          </div>
+        </div>
         <div class="side-top">
           <button class="goto" id="searchbtn"></button>
         </div>
@@ -27,10 +32,6 @@
 
       <section id="mid">
         <div class="tabs" data-tauri-drag-region>
-          <div class="navbtns">
-            <button class="chip" id="navback"></button>
-            <button class="chip" id="navfwd"></button>
-          </div>
           <div class="tabstrip" id="tabs" role="tablist" aria-label="Sessions"></div>
           <!-- Carries the window drag: a drag region inside an overflow-x: auto element is inert in WebKit,
              so the strip stays plain and this never-scrolling sibling takes it. -->

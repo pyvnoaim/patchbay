@@ -231,7 +231,7 @@ body[data-os="macos"] {
   }
 }
 /* ── tabs & sessions ───────────────────────────────────────── */
-/* The sides put the back arrow and the last button's label on the page's own 36px margins,
+/* The sides put the first tab's label and the last button's label on the page's own 36px margins,
    less the empty space inside each button.
    No rule under it: the panes below sit on their own surfaces, which is the edge. */
 .tabs {
@@ -239,7 +239,7 @@ body[data-os="macos"] {
   align-items: center;
   gap: 10px;
   flex: none;
-  padding: 0 26px 0 22px;
+  padding: 0 26px 0 24px;
   height: 52px;
 }
 .tabstrip {
@@ -276,12 +276,12 @@ body[data-os="macos"] {
 }
 .navbtns {
   display: flex;
-  gap: 2px;
   flex: none;
   -webkit-app-region: no-drag;
 }
+/* Narrower than tall: square, the two chevrons sit too far apart to read as a pair. */
 .navbtns .chip {
-  width: var(--h-control);
+  width: 28px;
   padding: 0;
 }
 .tabactions {
@@ -890,13 +890,18 @@ body:not([data-os="macos"]) .tabs {
   -webkit-app-region: drag;
   flex: none;
 }
+/* Back and forward sit at the far end from the traffic lights, over the search box's right edge. */
 #side .drag {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   height: 52px;
+  padding-right: 13px;
 }
-/* Off macOS the OS draws a title bar above the window, so there are no traffic lights to
-   clear and the band would only be an empty strip over the tree. */
+/* Off macOS the OS draws a title bar above the window, so the band is only as tall as the
+   tab bar beside it. */
 body:not([data-os="macos"]) #side .drag {
-  height: 8px;
+  height: 40px;
 }
 
 /* macOS bounces a scroller past its end: the rows lift off the foot, and a list that already fits
@@ -918,12 +923,14 @@ body:not([data-os="macos"]) #side .drag {
   flex: 1;
   overflow-y: auto;
   /* The right side is the scrollbar's: macOS draws it over the list, 12px wide under the pointer. */
-  padding: 8px 13px 20px 8px;
+  padding: 8px 13px 8px 8px;
   scrollbar-width: thin;
   /* Rows fade out above the foot instead of meeting a rule: sidebar and page share one ground,
-     so a line stopped in mid-air. Under the search box too, shorter. First and last row clear
-     the fades by the padding. */
-  mask-image: linear-gradient(transparent, #000 8px calc(100% - 20px), transparent);
+     so a line stopped in mid-air. Under the search box too. First and last row clear the fades
+     by the padding. A mask covers the scrollbar as well, so its strip gets a solid one. */
+  mask:
+    linear-gradient(#000 0 0) right / 13px 100% no-repeat,
+    linear-gradient(transparent, #000 8px calc(100% - 8px), transparent);
 }
 /* Rounded rows back to back read as one pill; in the map a .jack can back onto a .hop. */
 .group + .group,
@@ -2557,7 +2564,8 @@ button.ghost {
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 10px 13px 10px 8px;
+  /* 4px and #tree's 8px: as far from the last row as the search box is from the first. */
+  padding: 4px 13px 10px 8px;
   container-type: inline-size;
 }
 .side-foot .flat {
