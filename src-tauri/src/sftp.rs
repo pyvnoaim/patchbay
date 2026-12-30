@@ -40,16 +40,22 @@ pub struct Entry {
 /// live master still answers on. The name is hashed to a fixed length: a socket path
 /// caps at 104 bytes on macOS, `$TMPDIR` there is already ~50, and ssh adds 17 more
 /// while it sets the socket up - a long device name made every session exit 255.
-/// `$XDG_RUNTIME_DIR` first: Linux's temp dir is the shared `/tmp`, where another user
-/// could put a socket at this predictable name before ours and have ssh talk to it.
 pub fn control_path(name: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
     name.hash(&mut h);
+    private_dir().join(format!("pb-{}-{:016x}", std::process::id(), h.finish()))
+}
+
+/// `$XDG_RUNTIME_DIR` first: Linux's temp dir is the shared `/tmp`, where another user
+/// could put a socket at a predictable name before ours and have ssh talk to it, or own
+/// the folder a server's file is edited in. Elsewhere the temp dir is the user's own.
+/// ponytail: a Linux without systemd may not set it and gets `/tmp`; a 0700 folder of our
+/// own there if someone shares such a machine.
+fn private_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join(format!("pb-{}-{:016x}", std::process::id(), h.finish()))
 }
 
 /// Called on exit: a master with `ControlPersist` has no parent to hang up on and would
@@ -100,11 +106,9 @@ pub fn edit_dir(name: &str, remote: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
     (std::process::id(), name, remote).hash(&mut h);
-    std::env::temp_dir().join("patchbay-edit").join(format!(
-        "{}-{:016x}",
-        safe_name(name),
-        h.finish()
-    ))
+    private_dir()
+        .join("patchbay-edit")
+        .join(format!("{}-{:016x}", safe_name(name), h.finish()))
 }
 
 /// ssh's argv as sftp wants it: the port is `-P` not `-p`, every option must come before
