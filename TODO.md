@@ -29,6 +29,8 @@ Shipped, but never tried by hand. `npm run dev`, and take a line out once it hol
       server, files were not. Two desktops open, only the one in front pastes the copy.
 - [ ] **Window buttons** on macOS: red, yellow and green sit level with the arrows, and stay
       there after a resize, full screen and a theme change.
+- [ ] **Sidebar strip** (0.1.102): dragging the empty part beside the arrows moves the window,
+      and a double-click there zooms it. On Windows and Linux the arrows sit level with the tabs.
 - [ ] **Bitwarden, signed in** (tried only with a stand-in extension):
   - A fill on a web tab lands, in a login form inside a frame too. A device added while the
     app runs fills without a restart, and one on `http://` that lands on https fills.
