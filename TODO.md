@@ -7,6 +7,19 @@ against (why goes in the commit).
 
 Shipped, but never tried by hand. `npm run dev`, and take a line out once it holds.
 
+- [ ] **0.1.101, in the installed app.** Tried against local test servers, not real ones:
+  - A real Windows desktop, Remember ticked: after a restart of the app it signs in without
+    asking. "Sign in as…" asks for another account. A wrong password says why and asks again.
+  - There: `z y ü ß @ < |` and Caps Lock type right, Ctrl+Alt+Del works from its button,
+    video is smooth, and a tab left for a minute is up to date on the way back.
+  - A real device's web page (Synology, UniFi, firewall): Cancel on a delete question deletes
+    nothing, a config backup lands in Downloads and the tab shows its icon.
+  - Files on a real server: "Edit here" saves back, a dropped folder arrives whole.
+  - The list on a real network share, from two machines: both save at once, and one is told
+    to try again. "Replace the team's key" after a reinstall lets a colleague in.
+  - Settings ▸ Team: Open and New still show the system's picker, on Windows and Linux too.
+  - On Windows and Linux: a delete question on a web page, "Edit here" opens an editor, and
+    closing a terminal tab ends its ssh.
 - [ ] **Updates, before the release after 0.1.99**, the first one the new updater installs.
       On Windows, with a session and a tunnel open: Restart names both, the installer runs,
       the app comes back and the tunnel's port is free. Quitting installs without starting
@@ -69,6 +82,22 @@ Shipped, but never tried by hand. `npm run dev`, and take a line out once it hol
       again goes back to the session.
 - [ ] **Snippet presets**: "Add N common ones" in Settings ▸ Snippets adds them to Mine,
       they survive closing and reopening, and `restart` asks for a unit.
+
+## Next: 1.0.0
+
+Once the list above holds. Its changelog opens with this, ahead of what changed since:
+
+- Everything opens in a tab: shells, remote desktop, VNC, telnet, serial consoles, web pages and files, side by side or split.
+- It runs your own ssh, with your agent, keys and ssh config. Jump hosts and port forwards work, and tunnels stay open.
+- Your list is one text file you can read, edit and keep in git. Folders nest, and a device can sit in several.
+- Share a list with your team on a drive you already have. Your own devices stay yours, you see who is connected where, and a new server is checked against the key a colleague trusted.
+- The list holds no passwords. A remote desktop password you choose to remember goes to your system's keychain. On a Mac, your installed Bitwarden fills the logins on web pages.
+- ⌘K or Ctrl+Shift+K finds any device, the map shows what sits behind which jump host, and Find the break names the hop that stopped answering.
+- Snippets put your usual lines at the prompt and never press Enter. Broadcast types into many shells at once.
+- Import from Royal TS or your ssh config, and tick what comes along. Passwords stay behind.
+- Updates are checked daily, verified, and installed when you quit or click Restart. On Linux only Restart installs.
+- On a Mac, one line in Terminal installs it, signature checked, with no blocked first open.
+- Free for one person, on every machine you use. A shared list stays free until the team licence goes on sale.
 
 ## Next: the team licence
 

@@ -7,17 +7,25 @@ pill say so.
 
 ## Unreleased
 
-- Everything opens in a tab: shells, remote desktop, VNC, telnet, serial consoles, web pages and files, side by side or split.
-- It runs your own ssh, with your agent, keys and ssh config. Jump hosts and port forwards work, and tunnels stay open.
-- Your list is one text file you can read, edit and keep in git. Folders nest, and a device can sit in several.
-- Share a list with your team on a drive you already have. Your own devices stay yours, you see who is connected where, and a new server is checked against the key a colleague trusted.
-- The list holds no passwords. A remote desktop password you choose to remember goes to your system's keychain. On a Mac, your installed Bitwarden fills the logins on web pages.
-- ⌘K or Ctrl+Shift+K finds any device, the map shows what sits behind which jump host, and Find the break names the hop that stopped answering.
-- Snippets put your usual lines at the prompt and never press Enter. Broadcast types into many shells at once.
-- Import from Royal TS or your ssh config, and tick what comes along. Passwords stay behind.
-- Updates are checked daily, verified, and installed when you quit or click Restart. On Linux only Restart installs.
-- On a Mac, one line in Terminal installs it, signature checked, with no blocked first open.
-- Free for one person, on every machine you use. A shared list stays free until the team licence goes on sale.
+- Security: a device page's "Really delete?" in a web tab is asked again. It counted as Yes before, without being shown.
+- Security: a remote desktop now has to prove its certificate is its own. A copied one passed the check before, which could have given away your password.
+- Security: closing a terminal tab no longer presses Enter. Text left at the prompt used to run.
+- Security: "Edit here" always opens a text editor. A `.command` or `.exe` from a server could have run instead.
+- Security: "Trust it" on a web page trusts the certificate you were shown, and nothing that answers in its place.
+- Remote desktop answers sooner and plays video smoother. In the background it takes far less work, and is up to date the moment you go back.
+- A remote desktop with one saved sign-in opens without asking. Right-click the device and pick "Sign in as…" for another account.
+- A refused remote desktop sign-in says why in plain words and asks again. One that is off or slow no longer asks for your password.
+- Remote desktops without network level authentication, such as xrdp, sign in with the password you typed instead of asking again.
+- Remote desktop knows your keyboard layout on Mac and Windows, so z, y and the symbols are where you expect them. The < > | key types, and Caps Lock matches yours.
+- Ctrl+Alt+Del has a button, and a drag let go of outside the window ends.
+- Files: big folders open, names with umlauts work, folders can be dropped to upload, and links to folders open.
+- A download never replaces or deletes a file of the same name in your Downloads.
+- "Edit here" keeps files with the same name apart, and a save that failed is sent again on the next one.
+- Shared list: two people saving at the same moment no longer lose one of the changes. The second is told to try again.
+- Renaming a jump host takes the devices behind it along, and one that is still needed can't be deleted.
+- A server that was reinstalled: the team's host key for it can be replaced from the app, with both keys shown.
+- On a Mac, web tabs save downloads to your Downloads folder.
+- A closed terminal tab always ends its connection, a big paste no longer freezes the window, and endless output no longer eats memory.
 
 ## 0.1.100 - 2026-12-22
 
