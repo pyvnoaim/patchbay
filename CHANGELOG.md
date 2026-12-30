@@ -5,7 +5,7 @@ What changed for someone about to install, in plain sentences, newest first.
 update pill and the site all read it from here. A bullet starting `Security:` makes the
 pill say so.
 
-## Unreleased
+## 0.1.101 - 2026-12-30
 
 - Security: a device page's "Really delete?" in a web tab is asked again. It counted as Yes before, without being shown.
 - Security: a remote desktop now has to prove its certificate is its own. A copied one passed the check before, which could have given away your password.
