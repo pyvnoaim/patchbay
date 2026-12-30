@@ -80,10 +80,12 @@ tauri-plugin-updater = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
-# The file picker behind Settings > Team. Driven from Rust, like deep-link, so the
-# window needs no capability for it - and an OS panel is the one way to name a path
-# that is certainly there, on a share whose spelling nobody remembers.
-tauri-plugin-dialog = "2"
+# The file picker behind Settings > Team: an OS panel is the one way to name a path that
+# is certainly there, on a share whose spelling nobody remembers. Never
+# tauri-plugin-dialog, which wraps this: it puts a `confirm` of its own into every page,
+# web tabs too, and that one answers with a Promise. A device's page asking "Really
+# delete?" took it for a yes, with nothing shown.
+rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 
 # A ticked "Remember" on the RDP sign-in: the OS keychain holds it, never a file of ours.
 # Each OS its own store; Linux's Secret Service over zbus, which is pure Rust.
@@ -95,7 +97,7 @@ keyring = { version = "3.6", features = ["apple-native"] }
 window-vibrancy = "0.5"
 # The change counter behind `clipboard::stamp()`: one integer per poll tick instead of
 # reading the clipboard's text. Already in the tree through arboard; only the feature is new.
-objc2-app-kit = { version = "0.3", features = ["NSHapticFeedback", "NSPasteboard", "NSPopover", "NSResponder", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSControl", "NSHapticFeedback", "NSPasteboard", "NSPopover", "NSResponder", "NSTextField", "NSView", "NSWindow", "block2"] }
 # WKWebExtension, for hosting Bitwarden's own extension over the web tabs. Both objc2
 # generations are already here - 0.5 under arboard, 0.6 under wry - so this pulls in
 # no version that wasn't being built anyway.
@@ -139,6 +141,7 @@ windows-sys = { version = "0.60", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_System_DataExchange",
+  "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 [lints.clippy]

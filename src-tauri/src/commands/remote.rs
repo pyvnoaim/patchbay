@@ -151,6 +151,8 @@ fn split_domain(user: &str) -> (Option<String>, String) {
 /// sheet can show, then streams tiles through `on_tile`. No `password` means the one
 /// this machine remembered for `user`; a typed one is remembered or forgotten for that
 /// user by `remember`, and only once it got in. No `remember` leaves the keychain as it is.
+/// A host with NLA off connects before it judges the password, so a wrong one is kept
+/// there until it is typed over.
 #[tauri::command]
 pub async fn open_rdp_session(
     app: tauri::AppHandle,
@@ -316,6 +318,11 @@ pub fn rdp_input(
         // Not input either: the session thread holds the next frame until this arrives.
         "painted" => rdp_session::Input::Painted,
         "focus" => rdp_session::Input::Focus(down),
+        "locks" => rdp_session::Input::Locks {
+            scroll: a & 1 != 0,
+            num: a & 2 != 0,
+            caps: a & 4 != 0,
+        },
         // Not input, but it rides the same queue: the session thread is the only place
         // that may touch the socket.
         "resize" => rdp_session::Input::Resize {

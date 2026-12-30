@@ -68,6 +68,13 @@ pub enum Input {
         scancode: u16,
         down: bool,
     },
+    /// The lock keys as they are here. A state rather than a key: a Mac reports Caps Lock
+    /// as one press per toggle, and one pressed in another window never arrives.
+    Locks {
+        scroll: bool,
+        num: bool,
+        caps: bool,
+    },
     /// The window painted the last frame, so the next may go.
     Painted,
     /// The canvas took the keyboard, or lost it: whether local copies are offered.
@@ -82,7 +89,7 @@ pub enum Input {
 }
 
 impl Input {
-    /// `Resize`, `Painted` and `Focus` are not input events and are taken out
+    /// `Resize`, `Painted`, `Focus` and `Locks` are not operations and are taken out
     /// of the queue before this is called; `None` here would silently drop them.
     fn operation(self) -> Option<ironrdp_input::Operation> {
         use ironrdp_input::{MouseButton, MousePosition, Operation, Scancode, WheelRotations};
@@ -108,7 +115,9 @@ impl Input {
                     Operation::KeyReleased(c)
                 }
             }
-            Input::Resize { .. } | Input::Painted | Input::Focus(_) => return None,
+            Input::Resize { .. } | Input::Painted | Input::Focus(_) | Input::Locks { .. } => {
+                return None
+            }
         })
     }
 }
@@ -159,7 +168,7 @@ fn config(
         enable_standard_rdp_security: false,
         keyboard_type: KeyboardType::IBM_ENHANCED,
         keyboard_subtype: 0,
-        keyboard_layout: 0,
+        keyboard_layout: layout().unwrap_or(0),
         keyboard_functional_keys_count: 12,
         ime_file_name: String::new(),
         dig_product_id: String::new(),
@@ -185,7 +194,9 @@ fn config(
         // would cost a frame per pointer move.
         enable_server_pointer: true,
         request_data: None,
-        autologon: false,
+        // Without it a host with NLA off (xrdp among them) shows its own sign-in screen
+        // over the password already typed here.
+        autologon: true,
         enable_audio_playback: audio,
         enable_audio_capture: false,
         compression_type: None,
@@ -210,6 +221,77 @@ fn config(
         alternate_shell: String::new(),
         work_dir: String::new(),
     }
+}
+
+/// This machine's keyboard layout by Windows' number for it. A key crosses as its place on
+/// the keyboard, so the far end has to know whose keyboard: left to its own default a
+/// German one typed `y` for `z`, on a sign-in screen that shows only dots. `None` leaves
+/// the server its default.
+/// ponytail: unknown on Linux; setxkbmap's answer through a table like the Mac's.
+fn layout() -> Option<u32> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::AnyThread as _;
+        use objc2_foundation::{NSString, NSUserDefaults};
+        // The setting rather than Carbon's TIS calls, which abort off the main thread.
+        let set = NSUserDefaults::initWithSuiteName(
+            NSUserDefaults::alloc(),
+            Some(&NSString::from_str("com.apple.HIToolbox")),
+        )?;
+        let id = set.stringForKey(&NSString::from_str(
+            "AppleCurrentKeyboardLayoutInputSourceID",
+        ))?;
+        mac_layout(&id.to_string())
+    }
+    #[cfg(windows)]
+    {
+        // Eight hex digits and a nul, which is how Windows itself writes one.
+        let mut name = [0u16; 9];
+        // SAFETY: the buffer is the KL_NAMELENGTH the call fills.
+        let ok = unsafe {
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutNameW(
+                name.as_mut_ptr(),
+            )
+        };
+        u32::from_str_radix(&String::from_utf16_lossy(&name[..8]), 16)
+            .ok()
+            .filter(|_| ok != 0)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    None
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn mac_layout(id: &str) -> Option<u32> {
+    Some(match id.strip_prefix("com.apple.keylayout.")? {
+        "German" | "German-DIN-2137" => 0x407,
+        "Austrian" => 0xc07,
+        "SwissGerman" => 0x807,
+        "SwissFrench" => 0x100c,
+        "US" | "ABC" => 0x409,
+        "USInternational-PC" => 0x2_0409,
+        "British" | "British-PC" => 0x809,
+        "Irish" => 0x1809,
+        "French" | "French-PC" | "French-numerical" => 0x40c,
+        "Belgian" => 0x80c,
+        "Dutch" => 0x413,
+        "Italian" | "Italian-Pro" => 0x410,
+        "Spanish" | "Spanish-ISO" => 0x40a,
+        "Portuguese" => 0x816,
+        "Brazilian-ABNT2" => 0x1_0416,
+        "Danish" => 0x406,
+        "Norwegian" => 0x414,
+        "Swedish" | "Swedish-Pro" => 0x41d,
+        "Finnish" => 0x40b,
+        "PolishPro" => 0x415,
+        "Czech" => 0x405,
+        "Czech-QWERTY" => 0x1_0405,
+        "Slovak" => 0x41b,
+        "Hungarian" => 0x40e,
+        "Turkish" | "Turkish-QWERTY-PC" => 0x41f,
+        "Russian" | "RussianWin" => 0x419,
+        _ => return None,
+    })
 }
 
 type Upgraded = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
@@ -309,13 +391,11 @@ pub fn pump(
 
     loop {
         for frame in clipboard_frames(&mut stage, &clipboard, &last_seen, &mut poll)? {
-            framed
-                .write_all(&frame)
-                .map_err(|e| format!("{host}: {e}"))?;
+            framed.write_all(&frame).map_err(|e| lost(&host, &e))?;
         }
 
         // Drain the queue: a mouse drag is a burst, and one event per timeout crawls.
-        let mut ops = Vec::new();
+        let mut events = Vec::new();
         loop {
             match input.try_recv() {
                 // Only the last size matters: dragging a window edge is a burst of them.
@@ -330,7 +410,10 @@ pub fn pump(
                     // Looked at afresh: a copy made while it was away moved no count here.
                     poll.stamp = None;
                 }
-                Ok(i) => ops.extend(i.operation()),
+                Ok(Input::Locks { scroll, num, caps }) => {
+                    events.push(ironrdp_input::synchronize_event(scroll, num, caps, false));
+                }
+                Ok(i) => events.extend(keys.apply(i.operation())),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Ok(()),
             }
@@ -347,12 +430,11 @@ pub fn pump(
             {
                 framed
                     .write_all(&frame.map_err(|e| e.to_string())?)
-                    .map_err(|e| format!("{host}: {e}"))?;
+                    .map_err(|e| lost(&host, &e))?;
                 resize = None;
             }
         }
-        if !ops.is_empty() {
-            let events = keys.apply(ops);
+        if !events.is_empty() {
             let outputs = stage
                 .process_fastpath_input(&mut image, &events)
                 .map_err(|e| e.to_string())?;
@@ -374,6 +456,13 @@ pub fn pump(
                 let outputs = stage
                     .process(&mut image, action, &payload, framed.last_read_at())
                     .map_err(|e| e.to_string())?;
+                // The pipeline is carried over X224 and draws only on the server's end of
+                // frame. Fast-path updates are pieces of one, and wait for the quiet.
+                let whole = action == ironrdp::pdu::Action::X224
+                    && pipelines.load(std::sync::atomic::Ordering::Relaxed) > 0
+                    && outputs
+                        .iter()
+                        .any(|o| matches!(o, ActiveStageOutput::GraphicsUpdate(_)));
                 if drain(
                     outputs,
                     &mut framed,
@@ -385,11 +474,12 @@ pub fn pump(
                 )? {
                     return Ok(());
                 }
+                pending.whole |= whole;
                 false
             }
             // The read timeout is how the input queue gets checked on an idle desktop.
             Err(e) if waiting(&e) => true,
-            Err(e) => return Err(format!("{host}: {e}")),
+            Err(e) => return Err(lost(&host, &e)),
         };
         if pipelines.load(std::sync::atomic::Ordering::Relaxed) > MAX_PIPELINES {
             return Err(format!(
@@ -408,7 +498,8 @@ pub(crate) const FRAME: Duration = Duration::from_millis(16);
 
 /// The server sends one screen's change as a burst of updates and then goes quiet, so
 /// a frame goes when the socket does - sent mid-burst, a page loading paints in bands
-/// from the top down. This is the longest a steady stream holds one back.
+/// from the top down. This is the longest a steady stream holds one back. The graphics
+/// pipeline says where a frame ends, so its frames wait for neither ([`Pending::whole`]).
 const LATE: Duration = Duration::from_millis(50);
 
 /// A frame the window never said it painted (a reload, a thrown paint) is given up on
@@ -457,6 +548,9 @@ pub(crate) struct Pending {
     size: (u16, u16),
     /// When the oldest change still waiting was made.
     since: Option<std::time::Instant>,
+    /// The framebuffer holds a frame the server said was finished. Kept until it goes,
+    /// since the window may still be painting the last one when it lands.
+    whole: bool,
     /// The window acknowledged the last frame; at most one is ever in flight.
     pub(crate) painted: bool,
     sent: std::time::Instant,
@@ -470,6 +564,7 @@ impl Default for Pending {
             records: Vec::new(),
             size: (0, 0),
             since: None,
+            whole: false,
             painted: true,
             sent: std::time::Instant::now(),
         }
@@ -527,6 +622,7 @@ impl Pending {
     pub(crate) fn resize(&mut self, width: u16, height: u16) {
         self.size = (width, height);
         self.dirty.clear();
+        self.whole = false;
         self.resized = Some((width, height));
         self.since.get_or_insert_with(std::time::Instant::now);
     }
@@ -540,8 +636,8 @@ impl Pending {
         }
     }
 
-    /// The next frame, once the server has finished drawing it (`quiet`) or it has
-    /// waited long enough, and the window has painted the last. `data` is the whole
+    /// The next frame, once the server has finished drawing it (`whole`, or `quiet` where
+    /// it doesn't say) or it has waited long enough, and the window has painted the last. `data` is the whole
     /// framebuffer, RGBA rows `width` pixels wide.
     pub(crate) fn take(
         &mut self,
@@ -552,10 +648,14 @@ impl Pending {
     ) -> Option<Vec<u8>> {
         let waited = self.since?.elapsed();
         let sent = self.sent.elapsed();
-        if !(quiet || waited >= LATE) || sent < FRAME || !(self.painted || sent >= STALL) {
+        if !(quiet || self.whole || waited >= LATE)
+            || sent < FRAME
+            || !(self.painted || sent >= STALL)
+        {
             return None;
         }
         self.since = None;
+        self.whole = false;
         let mut frame = Vec::new();
         if let Some((width, height)) = self.resized.take() {
             head(&mut frame, [RESIZED, RESIZED, width, height]);
@@ -582,6 +682,18 @@ fn waiting(e: &std::io::Error) -> bool {
         e.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
     )
+}
+
+/// Why a running session's socket failed. A host that goes away skips TLS's goodbye, which
+/// rustls reports with a link to its own manual.
+fn lost(host: &str, e: &std::io::Error) -> String {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::UnexpectedEof | K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe => {
+            format!("{host}: the server closed the connection")
+        }
+        _ => format!("{host}: {e}"),
+    }
 }
 
 /// MS-RDPEDISP's range. Out of it the resize fails to encode, which ends the session,
@@ -650,7 +762,7 @@ fn reactivate(
                         Err(e) if waiting(&e) => {
                             return Err(format!("\"{host}\" stopped answering mid-resize"))
                         }
-                        Err(e) => return Err(format!("{host}: {e}")),
+                        Err(e) => return Err(lost(host, &e)),
                     }
                 };
                 sequence.step(&pdu, framed.last_read_at(), &mut buf)
@@ -660,9 +772,7 @@ fn reactivate(
         .map_err(|e| format!("{host}: {e}"))?;
 
         if let Some(len) = written.size() {
-            framed
-                .write_all(&buf[..len])
-                .map_err(|e| format!("{host}: {e}"))?;
+            framed.write_all(&buf[..len]).map_err(|e| lost(host, &e))?;
         }
     }
 }
@@ -791,9 +901,7 @@ fn drain(
     for out in outputs {
         match out {
             ActiveStageOutput::ResponseFrame(frame) => {
-                framed
-                    .write_all(&frame)
-                    .map_err(|e| format!("{host}: {e}"))?;
+                framed.write_all(&frame).map_err(|e| lost(host, &e))?;
             }
             ActiveStageOutput::GraphicsUpdate(region) => {
                 pending.follow(image.width(), image.height());
@@ -840,6 +948,8 @@ fn connect(
         .ok_or_else(|| format!("{host}:{port}: no address for that host"))?;
     let stream =
         TcpStream::connect_timeout(&addr, HANDSHAKE).map_err(|e| format!("{host}:{port}: {e}"))?;
+    // Input is many small writes, and Nagle holds each until the last is acknowledged.
+    let _ = stream.set_nodelay(true);
     stream
         .set_read_timeout(Some(HANDSHAKE))
         .map_err(|e| e.to_string())?;
@@ -886,7 +996,7 @@ fn connect(
                 }),
         );
     let should_upgrade = ironrdp_blocking::connect_begin(&mut framed, &mut connector)
-        .map_err(|e| format!("{host}: {e}"))?;
+        .map_err(|e| format!("{host}: {}", e.report()))?;
 
     let (upgraded_stream, server_public_key) = tls(framed.into_inner_no_leftover(), host, pin)?;
     let upgraded = ironrdp_blocking::mark_as_upgraded(should_upgrade, &mut connector);
@@ -902,12 +1012,49 @@ fn connect(
         None,
     )
     .and_then(|outcome| outcome.into_connected())
-    .map_err(|e| format!("{host}: {e}"))?;
+    .map_err(|e| finalize_error(host, &e))?;
 
     socket
         .set_read_timeout(Some(POLL))
         .map_err(|e| e.to_string())?;
     Ok((result, upgraded_framed))
+}
+
+/// Matched by the window, which asks for the password again only on this: a host that is
+/// off or slow says nothing about whether the saved one is right.
+const REFUSED: &str = "sign-in refused";
+
+fn finalize_error(host: &str, e: &connector::ConnectorError) -> String {
+    use connector::ConnectorErrorKind as Kind;
+    // A CredSSP error without a status is ours, a failed key check among them.
+    let refused = match e.kind() {
+        Kind::AccessDenied => Some("this account may not sign in over remote desktop"),
+        Kind::Credssp(e) => e.nstatus.and_then(refusal),
+        _ => None,
+    };
+    match refused {
+        Some(why) => format!("{host}: {REFUSED}: {why}"),
+        // `{e}` alone reads "[CredSSP] CredSSP": why Windows said no is in the sources.
+        None => format!("{host}: {}", e.report()),
+    }
+}
+
+/// What Windows has against the account or its password. Any other status (no domain
+/// controller, a clock that is off) is not answered by typing another one.
+fn refusal(status: sspi::credssp::NStatusCode) -> Option<&'static str> {
+    use sspi::credssp::NStatusCode as S;
+    Some(match status {
+        S::LOGON_FAILURE | S::WRONG_PASSWORD | S::NO_SUCH_USER => "wrong username or password",
+        S::ACCOUNT_LOCKED_OUT => "the account is locked",
+        S::ACCOUNT_DISABLED => "the account is disabled",
+        S::PASSWORD_EXPIRED => "the password has expired",
+        S::PASSWORD_MUST_CHANGE => "the password has to be changed before the first sign-in",
+        S::ACCOUNT_RESTRICTION => "the account is restricted, or has no password",
+        S::INVALID_LOGON_HOURS => "the account may not sign in at this hour",
+        S::INVALID_WORKSTATION => "the account may not sign in from this machine",
+        S::LOGON_TYPE_NOT_GRANTED => "this account may not sign in over remote desktop",
+        _ => return None,
+    })
 }
 
 /// The compositor inside [`GraphicsPipelineClient`] keeps the surfaces and the session
@@ -965,7 +1112,7 @@ fn too_old(e: &std::io::Error) -> bool {
 fn tls(stream: TcpStream, host: &str, pin: &str) -> Result<(Upgraded, Vec<u8>), String> {
     let mut config = rustls::client::ClientConfig::builder()
         .dangerous()
-        .with_custom_certificate_verifier(std::sync::Arc::new(verifier::AcceptAny))
+        .with_custom_certificate_verifier(std::sync::Arc::new(verifier::AnyIssuer { proven: true }))
         .with_no_client_auth();
     // CredSSP explicitly does not support TLS session resumption.
     config.resumption = rustls::client::Resumption::disabled();
@@ -1120,19 +1267,62 @@ fn public_key(cert: &[u8]) -> Result<Vec<u8>, String> {
         .map(<[u8]>::to_owned)
 }
 
-/// Accepts any certificate so the handshake completes; the real check is [`trust`],
-/// run on the peer certificate before any credential is sent. `commands/web.rs`
-/// uses it the same way, to fetch a certificate for the user to look at.
+/// Accepts any issuer so the handshake completes; the real check is [`trust`], run on the
+/// peer certificate before any credential is sent. A certificate is public, so that
+/// check is worth nothing unless the server also proves it holds the key: `proven`
+/// verifies the handshake signature. `commands/web.rs` goes without, since it only
+/// fetches a certificate to look at, sends nothing, and an old appliance's key may be
+/// too short for rustls to check.
 pub(crate) mod verifier {
     use tokio_rustls::rustls::client::danger::{
         HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
     };
-    use tokio_rustls::rustls::{pki_types, DigitallySignedStruct, Error, SignatureScheme};
+    use tokio_rustls::rustls::crypto::{
+        verify_tls13_signature_with_raw_key, CryptoProvider, WebPkiSupportedAlgorithms,
+    };
+    use tokio_rustls::rustls::{
+        pki_types, CertificateError, DigitallySignedStruct, Error, SignatureScheme,
+    };
+
+    /// The provider `ClientConfig::builder()` settled on, so it is there by the handshake.
+    fn algorithms() -> Result<WebPkiSupportedAlgorithms, Error> {
+        CryptoProvider::get_default()
+            .map(|p| p.signature_verification_algorithms)
+            .ok_or_else(|| Error::General("no crypto provider".into()))
+    }
+
+    fn spki(cert: &[u8]) -> Result<Vec<u8>, Error> {
+        use x509_cert::der::{Decode as _, Encode as _};
+        x509_cert::Certificate::from_der(cert)
+            .and_then(|c| c.tbs_certificate.subject_public_key_info.to_der())
+            .map_err(|_| CertificateError::BadEncoding.into())
+    }
+
+    /// rustls's own check reads the whole certificate and refuses X.509 v1, which a
+    /// plain `openssl req -x509` still makes. Only the key matters here, and for TLS 1.2
+    /// it has no variant that takes one.
+    fn signed_tls12(
+        message: &[u8],
+        cert: &[u8],
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let key = super::public_key(cert).map_err(Error::General)?;
+        algorithms()?
+            .mapping
+            .iter()
+            .filter(|(scheme, _)| *scheme == dss.scheme)
+            .flat_map(|(_, algs)| algs.iter())
+            .any(|alg| alg.verify_signature(&key, message, dss.signature()).is_ok())
+            .then(HandshakeSignatureValid::assertion)
+            .ok_or_else(|| CertificateError::BadSignature.into())
+    }
 
     #[derive(Debug)]
-    pub(crate) struct AcceptAny;
+    pub(crate) struct AnyIssuer {
+        pub proven: bool,
+    }
 
-    impl ServerCertVerifier for AcceptAny {
+    impl ServerCertVerifier for AnyIssuer {
         fn verify_server_cert(
             &self,
             _: &pki_types::CertificateDer<'_>,
@@ -1146,23 +1336,39 @@ pub(crate) mod verifier {
 
         fn verify_tls12_signature(
             &self,
-            _: &[u8],
-            _: &pki_types::CertificateDer<'_>,
-            _: &DigitallySignedStruct,
+            message: &[u8],
+            cert: &pki_types::CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
         ) -> Result<HandshakeSignatureValid, Error> {
+            if self.proven {
+                return signed_tls12(message, cert, dss);
+            }
             Ok(HandshakeSignatureValid::assertion())
         }
 
         fn verify_tls13_signature(
             &self,
-            _: &[u8],
-            _: &pki_types::CertificateDer<'_>,
-            _: &DigitallySignedStruct,
+            message: &[u8],
+            cert: &pki_types::CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
         ) -> Result<HandshakeSignatureValid, Error> {
+            if self.proven {
+                let spki = spki(cert)?;
+                return verify_tls13_signature_with_raw_key(
+                    message,
+                    &spki.as_slice().into(),
+                    dss,
+                    &algorithms()?,
+                );
+            }
             Ok(HandshakeSignatureValid::assertion())
         }
 
         fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            // Only what can be checked, or a server picks one that then fails.
+            if self.proven {
+                return algorithms().map_or(Vec::new(), |a| a.supported_schemes());
+            }
             use SignatureScheme::*;
             vec![
                 RSA_PKCS1_SHA1,
@@ -1452,6 +1658,132 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_frame_goes_without_waiting_for_quiet() {
+        let dot = || InclusiveRectangle {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let data = [0; 4];
+        let ago = |d| std::time::Instant::now().checked_sub(d).unwrap();
+        let mut p = Pending {
+            sent: ago(FRAME),
+            ..Pending::default()
+        };
+        p.mark(dot());
+        assert!(p.take(&data, 1, 1, false).is_none(), "a piece waits");
+        // It lands while the window is painting, and is still finished once that's done.
+        p.whole = true;
+        p.painted = false;
+        assert!(p.take(&data, 1, 1, false).is_none(), "one in flight");
+        p.painted = true;
+        assert!(p.take(&data, 1, 1, false).is_some());
+        // The next piece is judged on its own.
+        p.sent = ago(FRAME);
+        p.painted = true;
+        p.mark(dot());
+        assert!(p.take(&data, 1, 1, false).is_none());
+        assert!(p.take(&data, 1, 1, true).is_some());
+    }
+
+    #[test]
+    fn a_copied_certificate_without_its_key_is_refused() {
+        use rustls::pki_types::PrivateKeyDer;
+        const CERT: &[u8] = include_bytes!("../testdata/cert.der");
+        // An X.509 v1 certificate, on purpose. The provider as `main` installs it.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+        #[derive(Debug)]
+        struct Serve(std::sync::Arc<rustls::sign::CertifiedKey>);
+        impl rustls::server::ResolvesServerCert for Serve {
+            fn resolve(
+                &self,
+                _: rustls::server::ClientHello<'_>,
+            ) -> Option<std::sync::Arc<rustls::sign::CertifiedKey>> {
+                Some(self.0.clone())
+            }
+        }
+
+        let shake = |version, key: &'static [u8]| {
+            let server = rustls::ServerConfig::builder_with_protocol_versions(&[version])
+                .with_no_client_auth();
+            let key = server
+                .crypto_provider()
+                .key_provider
+                .load_private_key(PrivateKeyDer::Pkcs8(key.into()))
+                .unwrap();
+            let served = rustls::sign::CertifiedKey::new(vec![CERT.into()], key);
+            let server = server.with_cert_resolver(std::sync::Arc::new(Serve(served.into())));
+            let mut client = rustls::ClientConfig::builder()
+                .dangerous()
+                .with_custom_certificate_verifier(std::sync::Arc::new(verifier::AnyIssuer {
+                    proven: true,
+                }))
+                .with_no_client_auth();
+            client.resumption = rustls::client::Resumption::disabled();
+            let mut client =
+                rustls::ClientConnection::new(client.into(), "box".try_into().unwrap()).unwrap();
+            let mut server = rustls::ServerConnection::new(server.into()).unwrap();
+            while client.is_handshaking() {
+                let mut wire = Vec::new();
+                client.write_tls(&mut wire).unwrap();
+                server.read_tls(&mut wire.as_slice()).unwrap();
+                server.process_new_packets().unwrap();
+                let mut wire = Vec::new();
+                server.write_tls(&mut wire).unwrap();
+                client.read_tls(&mut wire.as_slice()).unwrap();
+                client.process_new_packets()?;
+            }
+            Ok::<_, rustls::Error>(())
+        };
+        for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+            shake(version, include_bytes!("../testdata/key.p8")).unwrap();
+            let err = shake(version, include_bytes!("../testdata/other.p8")).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    rustls::Error::InvalidCertificate(rustls::CertificateError::BadSignature)
+                ),
+                "got {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mac_layout_is_named_as_windows_does() {
+        assert_eq!(mac_layout("com.apple.keylayout.German"), Some(0x407));
+        // One nobody mapped, and an input method, leave the server its own.
+        assert_eq!(mac_layout("com.apple.keylayout.Dvorak"), None);
+        assert_eq!(mac_layout("com.apple.inputmethod.Kotoeri"), None);
+    }
+
+    #[test]
+    fn only_a_refused_sign_in_asks_again() {
+        use connector::{ConnectorError, ConnectorErrorKind as Kind};
+        use sspi::{credssp::NStatusCode, Error, ErrorKind};
+        let credssp = |e| finalize_error("box", &ConnectorError::new("CredSSP", Kind::Credssp(e)));
+        let wrong =
+            Error::new_with_nstatus(ErrorKind::InvalidToken, "x", NStatusCode::LOGON_FAILURE);
+        assert_eq!(
+            credssp(wrong),
+            "box: sign-in refused: wrong username or password"
+        );
+        let status = |s| credssp(Error::new_with_nstatus(ErrorKind::InvalidToken, "x", s));
+        assert!(status(NStatusCode::ACCOUNT_LOCKED_OUT).contains(REFUSED));
+        assert!(!status(NStatusCode::NO_LOGON_SERVERS).contains(REFUSED));
+        assert!(
+            finalize_error("box", &ConnectorError::new("CredSSP", Kind::AccessDenied))
+                .contains(REFUSED)
+        );
+        // A public key that doesn't match is someone in between, not a typo.
+        assert!(!credssp(Error::new(ErrorKind::MessageAltered, "x")).contains(REFUSED));
+        assert!(
+            !finalize_error("box", &ConnectorError::new("read", Kind::Custom)).contains(REFUSED)
+        );
+    }
+
+    #[test]
     fn a_changed_certificate_is_refused_and_a_first_one_is_remembered() {
         let dir = std::env::temp_dir().join(format!("patchbay-trust-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1529,6 +1861,15 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dropped_connection_is_said_plainly() {
+        use std::io::{Error, ErrorKind};
+        let eof = Error::new(ErrorKind::UnexpectedEof, "close_notify https://docs.rs");
+        assert_eq!(lost("box", &eof), "box: the server closed the connection");
+        // Anything else keeps its own words.
+        assert_eq!(lost("box", &Error::other("bad mac")), "box: bad mac");
     }
 
     #[test]

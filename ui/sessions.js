@@ -493,12 +493,13 @@ async function openSession(
 
   const out = ptyChannel(
     s,
-    (bytes) => {
+    id,
+    (bytes, drawn) => {
       if (ours) {
         ours = false;
         term.write("\x1b[2J\x1b[3J\x1b[H");
       }
-      term.write(bytes);
+      term.write(bytes, drawn);
       if (via === "ssh") offerHostKey(s, bytes);
       // Output nobody is looking at: the tab says so until it is looked at. Only on the
       // change, so a busy build doesn't redraw the strip for every line; and only once the
@@ -547,10 +548,25 @@ async function openSession(
 // overtake the last of the output. Bytes because a UTF-8 sequence can straddle two
 // messages and only xterm's decoder sees both halves. An array instead of an
 // ArrayBuffer is Tauri's postMessage fallback; see the CSP note in CLAUDE.md. Muted
-// when the tab goes, since output keeps coming until the far end hangs up.
-function ptyChannel(s, onBytes, onExit) {
+// when the tab goes, since output keeps coming until the far end hangs up. What xterm has
+// drawn is told to Rust a quarter megabyte at a time: far enough behind, the program waits
+// (`AHEAD` in pty.rs), so every `onBytes` has to pass `drawn` on. That is also why
+// tauri.conf.json turns `backgroundThrottling` off: macOS suspends the page of a hidden
+// window, nothing is drawn, and a build left running behind another app would stand still.
+function ptyChannel(s, id, onBytes, onExit) {
   const chan = new window.__TAURI__.core.Channel();
-  chan.onmessage = (m) => (typeof m === "number" ? onExit(m) : onBytes(new Uint8Array(m)));
+  let bytes = 0;
+  const drawn = (n) => {
+    bytes += n;
+    if (bytes < 256 * 1024) return;
+    invoke("seen_session", { id, bytes }).catch(() => {});
+    bytes = 0;
+  };
+  chan.onmessage = (m) => {
+    if (typeof m === "number") return onExit(m);
+    const out = new Uint8Array(m);
+    onBytes(out, () => drawn(out.length));
+  };
   s.unlisten.push(() => (chan.onmessage = () => {}));
   return chan;
 }
@@ -787,10 +803,24 @@ const utf8 = new TextDecoder();
 function offerHostKey(s, bytes) {
   if (s.keyDone || s.keyAsking || s.task) return;
   const j = all.find((x) => x.name === s.name);
-  if (j?.vault !== "team" || !utf8.decode(bytes).includes("Permanently added")) return;
+  if (j?.vault !== "team") return;
+  const text = utf8.decode(bytes);
+  const changed = text.includes("REMOTE HOST IDENTIFICATION HAS CHANGED");
+  if (!changed && !text.includes("Permanently added")) return;
   s.keyAsking = true;
   invoke("host_key", { name: j.name })
     .then((k) => {
+      if (changed) {
+        // With a key of its own that agrees, this machine is what ssh complained about,
+        // and its message says what to do.
+        if (!k.team.length || (k.mine.length && !k.differs)) return;
+        s.keyDone = true;
+        return void flash(
+          `"${j.label}" has a different host key than the team recorded. Was it reinstalled?`,
+          true,
+          { label: "Look", run: () => replaceHostKey(j) },
+        );
+      }
       if (!k.mine.length) return;
       s.keyDone = true;
       if (k.team.length) return;
@@ -810,6 +840,37 @@ async function shareHostKey(j) {
   } catch (err) {
     alertish(err);
   }
+  renderDetail();
+}
+
+// The one way out for a server that was installed again. Asked with both keys in view: the
+// other reason for a new key is somebody in between.
+async function replaceHostKey(j) {
+  try {
+    const seen = await invoke("host_key", { name: j.name });
+    const mine = seen.mine.length > 0;
+    const yes = await askFacts(
+      mine ? `Replace the team's key for "${j.label}"?` : `Forget the team's key for "${j.label}"?`,
+      mine
+        ? "Only if you know this server was reinstalled. Everyone on the list will be checked against the new key."
+        : "Only if you know this server was reinstalled. The next connect shows the new key and asks, for everyone on the list.",
+      [
+        ...seen.team.map((p) => ["Team", p]),
+        ...(mine ? seen.mine.map((p) => ["This machine", p]) : []),
+      ],
+      mine ? "Replace" : "Forget",
+    );
+    if (!yes) return;
+    await invoke("replace_host_key", { name: j.name, seen });
+    flash(
+      mine
+        ? `The team now checks "${j.label}" against this machine's key.`
+        : `Forgot the team's key for "${j.label}". Connect again and compare the new one.`,
+    );
+  } catch (err) {
+    alertish(err);
+  }
+  hostKeys.delete(j.name);
   renderDetail();
 }
 
@@ -1100,7 +1161,7 @@ termsEl.addEventListener("click", async (e) => {
         "Trust it",
       );
       if (!ok) return;
-      await invoke("web_trust_cert", { url: cert.dataset.webCert });
+      await invoke("web_trust_cert", { url: cert.dataset.webCert, fingerprint: c.fingerprint });
     } else {
       await invoke("web_trust", { url: trust.dataset.webTrust });
     }
@@ -1148,19 +1209,30 @@ async function openFilesSession(name) {
 
 async function listFiles(s, to = null) {
   if (to !== null) s.cwd = to;
+  // The last folder asked for is the one shown, whichever answer comes in last.
+  const turn = (s.turn = (s.turn ?? 0) + 1);
   s.host.innerHTML = `<div class="files"><p class="loading">Listing ${esc(s.cwd)}…</p></div>`;
   try {
     // The server's own answer to where that took us, so the bar shows a real path.
     const at = await invoke("sftp_ls", { name: s.name, path: s.cwd });
-    s.cwd = at.path;
+    if (turn !== s.turn) return;
+    s.cwd = s.listed = at.path;
     s.entries = at.entries;
+    s.denied = at.denied;
     s.dead = false;
   } catch (e) {
+    if (turn !== s.turn) return;
+    // A folder that has gone, not a connection that has: stay in the one before it.
+    if (s.entries && s.cwd !== s.listed && /No such file|not a directory/i.test(String(e))) {
+      s.cwd = s.listed;
+      renderFiles(s);
+      return fileNote(s, String(e), true);
+    }
     s.dead = true;
     s.entries = null;
     s.error = String(e);
     // Denied means it needs a tty to answer a password in, so the tab opens its own.
-    if (s.error.includes("Permission denied") && !s.master) return signIn(s);
+    if (s.error.includes("Permission denied (") && !s.master) return signIn(s);
   }
   renderTabs();
   renderFiles(s);
@@ -1180,7 +1252,9 @@ const fileSize = (n) => {
 // than an error, so an empty listing there says so.
 function emptyNote(s) {
   const tcc = /^\/Users\/[^/]+\/(Desktop|Documents|Downloads)\/?$/.test(s.cwd);
-  if (!tcc) return `<p class="fempty">Nothing here.</p>`;
+  if (!tcc) {
+    return `<p class="fempty">${s.denied ? "You don't have permission to read this folder." : "Nothing here."}</p>`;
+  }
   // The setting lives on the machine running sftp-server, so the button only appears
   // when that machine is this one.
   const host = all.find((j) => j.name === s.name)?.host ?? "";
@@ -1227,7 +1301,7 @@ function renderFiles(s) {
       .map(
         (e, i) => `
       <div class="frow" data-fi="${i}" data-dir="${e.dir}">
-        ${icon(e.dir ? "folder" : "file-pen-line")}
+        ${icon(e.dir ? "folder" : e.link ? "link" : "file-pen-line")}
         <span class="fname">${esc(e.name)}</span>
         <span class="fsize">${e.dir ? "" : esc(fileSize(e.size))}</span>
         <span class="fwhen">${esc(e.modified)}</span>
@@ -1251,8 +1325,20 @@ termsEl.addEventListener("click", (e) => {
   if (!row || e.detail !== 2) return;
   const entry = s.rows[+row.dataset.fi];
   if (entry.dir) return listFiles(s, `${s.cwd}/${entry.name}`);
+  if (entry.link) return openLink(s, entry);
   downloadFile(s, entry.name);
 });
+
+// Only following a link says whether it leads to a folder.
+async function openLink(s, entry) {
+  const path = `${s.cwd}/${entry.name}`;
+  try {
+    await invoke("sftp_ls", { name: s.name, path });
+  } catch {
+    return downloadFile(s, entry.name);
+  }
+  listFiles(s, path);
+}
 
 // `ssh -N` on a pty in the pane, so a password or host-key question is answered where
 // it was asked. The connection it leaves behind is what every sftp call here rides.
@@ -1271,7 +1357,8 @@ async function signIn(s) {
 
   const out = ptyChannel(
     s,
-    (bytes) => term.write(bytes),
+    id,
+    (bytes, drawn) => term.write(bytes, drawn),
     async () => {
       if (s.master !== id || s.entries) return;
       // ControlPersist backgrounds the client once it has authenticated, so the
@@ -1379,7 +1466,7 @@ async function removeFile(s, entry) {
   fileEdit(s, entry.dir ? "rmdir" : "rm", `${s.cwd}/${entry.name}`);
 }
 
-// "Edit here": download, open with the desktop's default app, and upload on each save.
+// "Edit here": download, open in the text editor, and upload on each save.
 // The watch is a thread in Rust, because an editor outlives the tab.
 async function editFile(s, name) {
   fileNote(s, `Opening ${name}…`);
@@ -1391,8 +1478,8 @@ async function editFile(s, name) {
   }
 }
 
-// Save-back notices arrive from a thread with no tab of its own, so the note finds one,
-// or goes through alertish() when the tab is gone and something went wrong.
+// Save-back notices arrive from a thread with no tab of its own, so the note finds one. A
+// failure goes through alertish(): that tab is seldom the one in front.
 async function watchEdits() {
   if (watchEdits.on) return;
   watchEdits.on = true;
@@ -1401,7 +1488,7 @@ async function watchEdits() {
       const s = [...sessions.values()].find((x) => x.kind === "sftp" && x.name === p.name);
       if (!p.error) return void (s && fileNote(s, `${p.file} saved back to ${p.name}`));
       const why = `${p.file} could not be saved back to ${p.name}: ${p.error}`;
-      s ? fileNote(s, why, true) : alertish(why);
+      alertish(`${why} - save again to retry`);
     });
   } catch {
     /* no capability means no notice, not a broken tab */
@@ -1418,17 +1505,19 @@ async function watchDrops() {
       const paths = e.payload?.paths ?? [];
       if (!paths.length) return;
       if (s?.kind !== "sftp") return;
-      fileNote(s, `Uploading ${paths.length} file${paths.length === 1 ? "" : "s"}…`);
+      // Where they were dropped, even if the tab moves on while they go up.
+      const remoteDir = s.cwd;
+      fileNote(s, `Uploading ${paths.length} item${paths.length === 1 ? "" : "s"}…`);
       let failed = null;
       for (const local of paths) {
         try {
-          await invoke("sftp_put", { name: s.name, local, remoteDir: s.cwd });
+          await invoke("sftp_put", { name: s.name, local, remoteDir });
         } catch (err) {
           failed = String(err);
           break;
         }
       }
-      await listFiles(s);
+      if (s.cwd === remoteDir) await listFiles(s);
       if (failed) fileNote(s, failed, true);
     });
   } catch {
@@ -1485,6 +1574,23 @@ async function openWebSession(name) {
     // Before the view exists: a page quicker than the round trip back from
     // `open_web_view` would otherwise finish unheard and stay behind the note.
     s.unlisten.push(await listen(`web-load:${id}`, () => webLoaded(s)));
+    // On the tab itself: a pill would sit under the page. A download finishes no
+    // navigation either, so the check waiting on one is called off.
+    s.unlisten.push(
+      await listen(`web-saved:${id}`, ({ payload: { name, ok } }) => {
+        if (ok === null) {
+          clearTimeout(s.checkTimer);
+          s.painted = true;
+          s.saving = (s.saving ?? 0) + 1;
+          s.saved = name;
+        } else {
+          s.saving = Math.max(0, (s.saving ?? 0) - 1);
+          if (!ok) s.saved = null;
+          if (!ok) alertish(`a download from ${labelOf(s.name)} failed`);
+        }
+        renderTabs();
+      }),
+    );
   } catch {
     // No capability means no redirect notice and no load notice, not a broken tab:
     // show the page now rather than wait for an event that can't arrive.
@@ -1581,6 +1687,7 @@ function renderTabs() {
           ? `<span class="x ${s.filling ? "busy" : ""}" data-bw="${s.id}" data-tip="${s.logins ? `Fill · ${esc(s.logins)} saved` : "Fill"} · right-click for Bitwarden" role="button">${icon("key-round")}${s.logins ? `<b>${esc(s.logins)}</b>` : ""}</span>`
           : ""
       }
+      ${s.saved ? `<span class="x ${s.saving ? "busy" : ""}" data-saved="${s.id}" data-tip="${s.saving ? "Saving" : "Saved"} ${esc(s.saved)} · show Downloads" role="button">${icon("download")}</span>` : ""}
       ${s.kind === "web" && !s.dead ? `<span class="x" data-reload="${s.id}" data-tip="Reload the page" role="button">${icon("rotate-cw")}</span>` : ""}
       <span class="x" data-close="${s.id}" data-tip="Close  ${chord("w")}" role="button">${icon("x")}</span>
     </div>`);
@@ -1600,6 +1707,10 @@ function renderTabs() {
   snipBtn.hidden = !shellInFront();
   snipBtn.innerHTML = `${icon("text-cursor-input")}Snippets`;
   snipBtn.dataset.tip = "Type a snippet at this prompt";
+  const cadBtn = $("cadbtn");
+  cadBtn.hidden = !live?.ctrlAltDel || live.dead;
+  cadBtn.innerHTML = `${icon("keyboard")}Ctrl+Alt+Del`;
+  cadBtn.dataset.tip = "Send Ctrl+Alt+Del to this desktop";
   const details = $("details");
   details.hidden = !live;
   details.innerHTML = `${icon("panel-right")}Details`;
@@ -1634,7 +1745,8 @@ function tellPresence() {
   const said = names.join("\n");
   if (said === presentSaid) return;
   presentSaid = said;
-  invoke("presence_set", { names }).catch(() => {});
+  // Not told after all, so the next look says it again.
+  invoke("presence_set", { names }).catch(() => (presentSaid = null));
 }
 
 // What comes back on the next launch (`restoreTabs`): every tab but a broadcast or a
@@ -1771,6 +1883,12 @@ tabsEl.addEventListener("contextmenu", (e) => {
 tabsEl.addEventListener("click", (e) => {
   const bw = e.target.closest("[data-bw]");
   if (bw) return bitwardenKey(bw, false);
+  const saved = sessions.get(+e.target.closest("[data-saved]")?.dataset.saved);
+  if (saved) {
+    if (!saved.saving) saved.saved = null;
+    renderTabs();
+    return void invoke("show_downloads").catch(alertish);
+  }
   const again = e.target.closest("[data-reload]")?.dataset.reload;
   if (again) return reloadWeb(+again);
   const close = e.target.closest("[data-close]")?.dataset.close;
@@ -2105,24 +2223,49 @@ const SCANCODES = {
   Delete: 0xe053,
   MetaLeft: 0xe05b,
   MetaRight: 0xe05c,
+  ContextMenu: 0xe05d,
+  PrintScreen: 0xe037,
+  IntlBackslash: 0x56,
+  IntlRo: 0x73,
+  IntlYen: 0x7d,
 };
+
+// A Mac's ISO keyboard reports the key beside the left Shift and the one under Escape the
+// other way round, so `<` typed `^` on the far end. Which keyboard it is shows only in what
+// the two type, and is kept, so a key comes up as the one it went down as.
+let isoSwapped = false;
+function scancode(e) {
+  const angle = e.key === "<" || e.key === ">";
+  if (isMac && !e.altKey && e.code === (angle ? "Backquote" : "IntlBackslash")) isoSwapped = true;
+  const swap = isoSwapped && { Backquote: "IntlBackslash", IntlBackslash: "Backquote" }[e.code];
+  return SCANCODES[swap || e.code];
+}
 
 // Typed sign-ins for the window's lifetime. A remembered one is only ever `password:
 // null` here: the keychain's copy stays in Rust and never crosses into the page.
 const rdpCreds = new Map();
 
 // The prompt, offering every account remembered on this machine and starting on the
-// last one saved, so Enter is all a single saved sign-in costs. The Remember box is only
-// there when there is a keychain to keep it in.
-async function rdpSaved(name, j) {
+// last one saved. A single one is used without asking, unless `asking`: which account
+// (null for the usual) to start on, and whether Remember was ticked. The box is only there
+// when there is a keychain to keep it in.
+async function rdpSaved(name, j, asking = null) {
   const saved = await invoke("rdp_saved", { name }).catch(() => ({ users: [], can: false }));
-  return rdpAsk(j, saved.users[0] ?? j.user ?? "", saved.can ? false : null, saved.users);
+  if (!asking && saved.users.length === 1) {
+    return { user: saved.users[0], password: null, remember: null };
+  }
+  // The username is asked for even with one in the config: a Windows box is usually
+  // reached as a different account than ssh uses.
+  return ask(
+    `Sign in to ${j.host}`,
+    "",
+    "Connect",
+    "password",
+    asking?.user ?? saved.users[0] ?? j.user ?? "",
+    saved.can ? !!asking?.remember : null,
+    saved.users,
+  );
 }
-
-// The username is asked for even with one in the config: a Windows box is usually
-// reached as a different account than ssh uses.
-const rdpAsk = (j, user, remember, saved = []) =>
-  ask(`Sign in to ${j.host}`, "", "Connect", "password", user, remember, saved);
 
 // One remote desktop tab, RDP or VNC: a canvas Rust paints tiles onto, and the mouse and
 // keyboard going back. Both protocols send the same records, and `${kind}_input` takes
@@ -2162,6 +2305,7 @@ function desktopTab(name, kind) {
     // A backgrounded tab has no box, and a canvas sized to nothing would stay that
     // way if the observer didn't fire again on the way back.
     if (!host.clientWidth || !host.clientHeight) return;
+    if (owed) painted();
     const k = Math.min(host.clientWidth / canvas.width, host.clientHeight / canvas.height);
     canvas.style.width = `${Math.round(canvas.width * k)}px`;
     canvas.style.height = `${Math.round(canvas.height * k)}px`;
@@ -2263,7 +2407,13 @@ function desktopTab(name, kind) {
   };
   // The session holds the next frame until this one is painted, so a window that
   // paints slower than the desktop changes skips pictures rather than falling behind.
-  const painted = () => send("painted");
+  // A tab in the background keeps its answer until it is looked at (`scale` hears of it),
+  // which leaves it the one frame a second a session sends unanswered.
+  let owed = false;
+  const painted = () => {
+    owed = !host.clientWidth;
+    if (!owed) send("painted");
+  };
   const chan = new window.__TAURI__.core.Channel();
   chan.onmessage = (msg) => {
     const buf = msg instanceof ArrayBuffer ? msg : new Uint8Array(msg).buffer;
@@ -2314,11 +2464,12 @@ function desktopTab(name, kind) {
     }
 
     // The canvas is letterboxed to fit the pane, so pointer coordinates are scaled back.
+    const inside = (n, size) => Math.max(0, Math.min(size - 1, Math.round(n)));
     const at = (e) => {
       const r = canvas.getBoundingClientRect();
       return [
-        Math.round((e.clientX - r.left) * (canvas.width / r.width)),
-        Math.round((e.clientY - r.top) * (canvas.height / r.height)),
+        inside((e.clientX - r.left) * (canvas.width / r.width), canvas.width),
+        inside((e.clientY - r.top) * (canvas.height / r.height), canvas.height),
       ];
     };
     // One move per frame, not per event: a drag fires a hundred a second, each of them an
@@ -2337,8 +2488,11 @@ function desktopTab(name, kind) {
       pending = e;
       frame ||= requestAnimationFrame(flush);
     });
+    // Captured, so a drag let go of outside the pane still lets go on the far end.
+    canvas.addEventListener("pointerdown", (e) => canvas.setPointerCapture(e.pointerId));
     canvas.addEventListener("mousedown", (e) => {
       canvas.focus();
+      locks(e);
       flush();
       send("button", e.button, 0, true);
     });
@@ -2399,6 +2553,27 @@ function desktopTab(name, kind) {
       send("key", code, 0, false);
       send("key", SCANCODES.ControlLeft, 0, false);
     };
+    // Lock keys go as a state, ahead of whatever is typed or clicked next, and again each
+    // time the canvas takes the keyboard. A Mac has no Num Lock and its keypad types
+    // digits, so there it is on. VNC sends characters, which carry it already.
+    const LOCKS = ["CapsLock", "NumLock", "ScrollLock"];
+    let locked = null;
+    const locks = (e) => {
+      const on = (key) => e.getModifierState(key);
+      const now = (on("ScrollLock") && 1) | ((isMac || on("NumLock")) && 2) | (on("CapsLock") && 4);
+      if (kind !== "rdp" || now === locked) return;
+      locked = now;
+      send("locks", now);
+    };
+    canvas.addEventListener("focus", () => (locked = null));
+    // Never typed from here: this machine's own system takes the chord.
+    s.ctrlAltDel = () => {
+      const keys = [SCANCODES.ControlLeft, SCANCODES.AltLeft, SCANCODES.Delete];
+      for (const k of keys) send("key", k, 0, true);
+      for (const k of keys.reverse()) send("key", k, 0, false);
+      canvas.focus();
+    };
+    renderTabs();
     const MAC_EDIT = ["KeyC", "KeyX", "KeyV", "KeyA", "KeyZ"];
     // When the Edit menu takes the chord it never arrives as a keydown, only as its
     // clipboard event; the `before` ones are what enable the menu item over a canvas.
@@ -2418,11 +2593,13 @@ function desktopTab(name, kind) {
       ["keyup", false],
     ]) {
       canvas.addEventListener(type, (e) => {
-        const code = SCANCODES[e.code];
+        const code = scancode(e);
         if (code === undefined) return;
         // Window chords stay ours; everything else belongs to the remote desktop.
         if (chorded(e) && ["w", "k", "n", "d", "[", "]"].includes(chordKey(e))) return;
         e.preventDefault();
+        locks(e);
+        if (kind === "rdp" && LOCKS.includes(e.code)) return;
         if (isMac && e.metaKey && !e.ctrlKey && MAC_EDIT.includes(e.code)) {
           if (pressed) ctrlChord(code);
           return;
@@ -2447,14 +2624,15 @@ function desktopTab(name, kind) {
   return { s, send, chan, sound, show, live };
 }
 
-async function openRdpSession(name) {
+async function openRdpSession(name, asking = null) {
   const j = all.find((x) => x.name === name);
   if (!j) return;
   // Before the credentials are asked for: a second desktop would be a second login.
   if (showOpen(`rdp:${name}`)) return;
 
-  const creds = rdpCreds.get(name) ?? (await rdpSaved(name, j));
-  if (!creds) return;
+  const creds = (!asking && rdpCreds.get(name)) || (await rdpSaved(name, j, asking));
+  // Again: a double click is two of these, and a saved sign-in has no prompt to stop one.
+  if (!creds || showOpen(`rdp:${name}`)) return;
   const d = desktopTab(name, "rdp");
   const { id, host } = d.s;
 
@@ -2535,12 +2713,13 @@ async function openRdpSession(name) {
     // is kept for the retry. The fingerprint is the one the refusal named: trusting it
     // lets in that certificate and not whatever the host serves by the time we ask.
     const changed = String(err).match(/SHA-256 ([0-9a-f]{64})/);
-    if (!changed && creds.password === null) {
-      // A remembered password that didn't get in: asked for again, still ticked, so the
-      // new one replaces it. Unticking forgets it instead.
+    if (/sign-in refused|no saved password/.test(err)) {
+      // Asked for again on the same account. A saved one stays ticked, so the new
+      // password replaces it, and unticking forgets it instead. Any other failure says
+      // nothing about the password, so it only shows the error.
       alertish(err);
       dropTab(id);
-      const again = await rdpAsk(j, creds.user, true);
+      const again = await rdpSaved(name, j, creds);
       if (!again) return;
       rdpCreds.set(name, again);
       return openRdpSession(name);

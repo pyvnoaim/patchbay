@@ -22,6 +22,8 @@ mod sound;
 mod terminal;
 mod vnc_session;
 mod webext;
+#[cfg(target_os = "macos")]
+mod webpage;
 
 use commands::{app, files, jacks, remote, sessions, settings, web};
 use tauri::Manager;
@@ -105,6 +107,9 @@ fn unpark<R: tauri::Runtime>(
 }
 
 fn main() {
+    // Two providers are compiled in, so rustls won't pick and panics at the first
+    // handshake. The updater installs one, but only once it has looked for an update.
+    let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
     tauri::Builder::default()
         // First, as its docs insist. The link a second launch carried arrives through
         // `on_open_url`; all that is left here is coming to the front.
@@ -115,7 +120,6 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(pty::Shared::default())
         .manage(rdp::SharedTunnels::default())
@@ -179,6 +183,7 @@ fn main() {
             jacks::find_break,
             jacks::host_key,
             jacks::share_host_key,
+            jacks::replace_host_key,
             jacks::presence_set,
             jacks::presence,
             jacks::save_snippets,
@@ -214,6 +219,7 @@ fn main() {
             sessions::open_task,
             sessions::open_master,
             sessions::write_session,
+            sessions::seen_session,
             sessions::resize_session,
             sessions::close_session,
             web::open_url,
@@ -222,6 +228,7 @@ fn main() {
             web::place_web_view,
             web::close_web_view,
             web::reload_web_view,
+            web::show_downloads,
             web::web_check,
             web::web_trust,
             web::web_cert,

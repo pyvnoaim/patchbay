@@ -283,19 +283,117 @@ fn write_text(path: &Path, body: &str) -> Result<(), String> {
 /// the whole document and renames a whole document back, so a colleague's save landing
 /// in between would go entirely, devices this write never touched included.
 fn write_doc(path: &Path, doc: &DocumentMut, was: Option<&str>) -> Result<(), String> {
-    if std::fs::read_to_string(path).ok().as_deref() != was {
-        return Err(format!(
-            "{} changed while you were saving - nothing was written, try again",
-            path.display()
-        ));
-    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    if let Some(had) = was.filter(|had| list_changed(had, doc)) {
-        keep_a_copy(path, had);
+    swap(path, was, &doc.to_string(), || {
+        if let Some(had) = was.filter(|had| list_changed(had, doc)) {
+            keep_a_copy(path, had);
+        }
+    })
+}
+
+/// Replace a file only if it still says `was`, with nobody able to get in between: the
+/// temp file is made only if there is none, so having it is the lock, and the rename that
+/// finishes the write is what lets go. Two people saving in the same moment both read the
+/// old list once, and the second rename took the first one's device with it.
+/// A lock file of its own would be one more delete in a synced share's bin per save.
+/// ponytail: a sync client gives each machine its own copy and no lock crosses that; the
+/// conflicted copy it leaves is what the window points out.
+pub fn swap(
+    path: &Path,
+    was: Option<&str>,
+    body: &str,
+    before: impl FnOnce(),
+) -> Result<(), String> {
+    use std::io::Write as _;
+    let tmp = path.with_extension("patchbay-tmp");
+    let failed = |e: std::io::Error| format!("{}: {e}", tmp.display());
+    let mut f = claim(&tmp).map_err(failed)?;
+    let done = (|| {
+        if std::fs::read_to_string(path).ok().as_deref() != was {
+            return Err(format!(
+                "{} changed while you were saving - nothing was written, try again",
+                path.display()
+            ));
+        }
+        before();
+        f.write_all(body.as_bytes()).map_err(failed)?;
+        // Windows won't rename a file that is open.
+        drop(f);
+        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+    })();
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    write_text(path, &doc.to_string())
+    done
+}
+
+/// The temp file, once whoever has it is done. One that sits there unchanged for five
+/// seconds of this machine's own clock was left by a crash, and is taken away.
+fn claim(tmp: &Path) -> std::io::Result<std::fs::File> {
+    use std::io::ErrorKind::AlreadyExists;
+    let look = || {
+        std::fs::metadata(tmp)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()))
+    };
+    let (mut seen, mut since) = (look(), std::time::Instant::now());
+    loop {
+        match std::fs::File::create_new(tmp) {
+            Err(e) if e.kind() == AlreadyExists => {}
+            other => return other,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let now = look();
+        if now != seen {
+            (seen, since) = (now, std::time::Instant::now());
+        } else if since.elapsed().as_secs() >= 5 {
+            std::fs::remove_file(tmp)?;
+        }
+    }
+}
+
+/// Every `jump` in a file that names `from`, a device's, a folder's or the defaults', now
+/// names `to`. Left behind, it is no device's name any more, and ssh is handed the old
+/// word as a host to dial.
+fn repoint(doc: &mut DocumentMut, from: &str, to: &str) -> bool {
+    let mut moved = false;
+    let mut one = |t: &mut Item| {
+        if let Some(j) = t.as_table_like_mut().and_then(|t| t.get_mut("jump")) {
+            if j.as_str().map(str::trim) == Some(from) {
+                *j = value(to);
+                moved = true;
+            }
+        }
+    };
+    if let Some(d) = doc.get_mut("defaults") {
+        one(d);
+    }
+    for all in ["jack", "folder"] {
+        if let Some(t) = doc.get_mut(all).and_then(Item::as_table_like_mut) {
+            t.iter_mut().for_each(|(_, t)| one(t));
+        }
+    }
+    moved
+}
+
+/// Your own devices behind a team device that was renamed. One of yours by the old name
+/// is what they mean, so then nothing changes.
+pub fn repoint_at(path: &Path, from: &str, to: &str) -> Result<(), String> {
+    let (mut doc, was) = read_doc(path)?;
+    if jack_table(&mut doc)?.contains_key(from) || !repoint(&mut doc, from, to) {
+        return Ok(());
+    }
+    write_doc(path, &doc, was.as_deref())
+}
+
+/// A device in this file that connects through `key`, its own `jump` or a lent one.
+pub fn behind(path: &Path, key: &str) -> Result<Option<String>, String> {
+    Ok(patchbay::load(path)?
+        .into_iter()
+        .find(|(k, j)| k != key && j.jump.as_deref() == Some(key))
+        .map(|(k, j)| j.name.unwrap_or(k)))
 }
 
 /// Only a change to the list is worth a copy. The theme, the sidebar width and a colour
@@ -609,6 +707,9 @@ pub fn save_jack_at(path: &Path, original: Option<String>, j: JackInput) -> Resu
             t.remove("snippet");
         }
     }
+    if let Some(o) = original.as_deref().filter(|_| renaming) {
+        repoint(&mut doc, o, &key);
+    }
 
     write_doc(path, &doc, was.as_deref())?;
     Ok(key)
@@ -889,9 +990,17 @@ fn make_room(item: &mut Item, at: usize) {
 
 /// Only the `folders` list, for a drag into a folder: the rest of the table, comments
 /// and the keys the sheet doesn't know included, is left exactly as written.
-pub fn set_folders_at(path: &Path, name: &str, folders: &[String]) -> Result<(), String> {
+/// The list sent is the one on screen with a change made to it, so it is held to the
+/// table it was drawn from.
+pub fn set_folders_at(
+    path: &Path,
+    name: &str,
+    folders: &[String],
+    stamp: Option<&str>,
+) -> Result<(), String> {
     let (mut doc, was) = read_doc(path)?;
     let jacks = jack_table(&mut doc)?;
+    stale(name, stamp, jacks.get(name))?;
     if let Some(t) = jacks.get(name) {
         let mine: Vec<String> = folders.iter().map(|f| f.trim().to_string()).collect();
         clash(jacks, Some(name), label_of(name, t), &mine)?;
@@ -1489,7 +1598,7 @@ folders = ["prod/eu/web"]
         same.folders = vec!["lab".into()];
         save_jack_at(&p, Some("web-2".into()), same).unwrap();
         assert!(read(&p).contains("[jack.web-2]"));
-        let err = set_folders_at(&p, "web-2", &["prod".into()]).unwrap_err();
+        let err = set_folders_at(&p, "web-2", &["prod".into()], None).unwrap_err();
         assert!(err.contains("in \"prod\""), "got {err}");
 
         // Renamed to something free, the key follows and the name goes.
@@ -1866,14 +1975,14 @@ folders = ["prod/eu/web"]
     #[test]
     fn a_folder_move_touches_nothing_but_folders() {
         let p = scratch("move");
-        set_folders_at(&p, "web", &["staging/web".into()]).unwrap();
+        set_folders_at(&p, "web", &["staging/web".into()], None).unwrap();
         let s = read(&p);
         assert!(s.contains("folders = [\"staging/web\"]"));
         assert!(s.contains("jump = \"bastion\""), "the other keys stay");
         assert!(s.contains("# trailing comment"));
-        set_folders_at(&p, "web", &[]).unwrap();
+        set_folders_at(&p, "web", &[], None).unwrap();
         assert!(!read(&p).contains("[jack.web]\nhost = \"10.0.0.4\"\njump = \"bastion\"\nfolders"));
-        assert!(set_folders_at(&p, "nope", &[]).is_err());
+        assert!(set_folders_at(&p, "nope", &[], None).is_err());
     }
 
     #[test]
@@ -2018,7 +2127,7 @@ folders = ["prod/eu/web"]
         let p = scratch("stamp");
         let before = stamps_at(&p, "jack")["web"].clone();
         // A colleague's edit lands between opening the sheet and saving.
-        set_folders_at(&p, "web", &["theirs".into()]).unwrap();
+        set_folders_at(&p, "web", &["theirs".into()], None).unwrap();
         let mut mine = input("web", "10.0.0.9");
         mine.stamp = Some(before);
         let err = save_jack_at(&p, Some("web".into()), mine).unwrap_err();
@@ -2038,7 +2147,7 @@ folders = ["prod/eu/web"]
     fn a_delete_of_a_table_someone_else_changed_is_refused() {
         let p = scratch("delete-stamp");
         let before = stamps_at(&p, "jack")["web"].clone();
-        set_folders_at(&p, "web", &["theirs".into()]).unwrap();
+        set_folders_at(&p, "web", &["theirs".into()], None).unwrap();
         let err = delete_jack_at(&p, "web", Some(&before)).unwrap_err();
         assert!(err.contains("changed by someone else"), "{err}");
         assert!(read(&p).contains("theirs"), "the refusal deletes nothing");
@@ -2148,5 +2257,70 @@ folders = ["prod/eu/web"]
         assert_eq!(load_settings_at(&p).list, None);
         assert!(!read(&p).contains("list"));
         std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn a_renamed_jump_host_keeps_what_is_behind_it() {
+        let d = std::env::temp_dir().join(format!("pb-behind-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (team, own) = (d.join("team.toml"), d.join("own.toml"));
+        std::fs::write(
+            &team,
+            "[defaults]\njump = \"bastion\"\n\n[jack.bastion]\nhost = \"10.0.0.1\"\n\n\
+             # the shop\n[jack.web]\nhost = \"10.0.0.4\"\njump = \"bastion\"\n\n\
+             [folder.\"prod/eu\"]\njump = \"bastion\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &own,
+            "[jack.lab]\nhost = \"10.0.0.7\"\njump = \"bastion\"\n",
+        )
+        .unwrap();
+        assert_eq!(behind(&team, "bastion").unwrap().as_deref(), Some("web"));
+        assert_eq!(behind(&team, "web").unwrap(), None);
+        let renamed: JackInput = serde_json::from_value(serde_json::json!({
+            "name": "gateway", "host": "10.0.0.1", "folders": [], "forward": []
+        }))
+        .unwrap();
+        save_jack_at(&team, Some("bastion".into()), renamed).unwrap();
+        repoint_at(&own, "bastion", "gateway").unwrap();
+        let now = std::fs::read_to_string(&team).unwrap();
+        assert!(!now.contains("bastion"), "{now}");
+        assert!(now.contains("# the shop"));
+        let mine = patchbay::load(&own).unwrap();
+        assert_eq!(mine["lab"].jump.as_deref(), Some("gateway"));
+        // A device of your own by that name is the one yours meant.
+        std::fs::write(&own, "[jack.gateway]\nhost = \"10.0.0.8\"\n\n[jack.lab]\nhost = \"10.0.0.7\"\njump = \"gateway\"\n").unwrap();
+        repoint_at(&own, "gateway", "other").unwrap();
+        assert_eq!(
+            patchbay::load(&own).unwrap()["lab"].jump.as_deref(),
+            Some("gateway")
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn two_saves_in_one_moment_never_lose_one_in_silence() {
+        let d = std::env::temp_dir().join(format!("pb-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for round in 0..100 {
+            let p = d.join(format!("{round}.toml"));
+            std::fs::write(&p, "a").unwrap();
+            let go = std::sync::Barrier::new(2);
+            let won: Vec<&str> = std::thread::scope(|s| {
+                let both = ["b", "c"].map(|body| {
+                    let (p, go) = (&p, &go);
+                    s.spawn(move || {
+                        go.wait();
+                        swap(p, Some("a"), body, || {}).is_ok().then_some(body)
+                    })
+                });
+                both.into_iter().filter_map(|t| t.join().unwrap()).collect()
+            });
+            assert_eq!(won.len(), 1);
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), won[0]);
+            assert!(!p.with_extension("patchbay-tmp").exists());
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

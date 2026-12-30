@@ -111,6 +111,7 @@ pub async fn open_web_view(
     let window = app.get_window("main").ok_or("the main window has gone")?;
     let reporter = app.clone();
     let loaded = app.clone();
+    let saver = app.clone();
     let at = tauri::LogicalPosition::new(x, y);
     let size = tauri::LogicalSize::new(width.max(1.0), height.max(1.0));
     let home = parsed.host_str().map(str::to_owned);
@@ -142,6 +143,31 @@ pub async fn open_web_view(
                 }
                 true
             })
+            // Without a handler wry refuses every download, and a config backup is half of
+            // what a device's page is opened for. The name is the device's, so only its last
+            // part is used and only in Downloads.
+            .on_download(move |_, event| {
+                use tauri::{webview::DownloadEvent, Emitter};
+                let (name, ok) = match event {
+                    DownloadEvent::Requested { destination, .. } => {
+                        let (Some(dir), Some(name)) = (
+                            dirs::download_dir(),
+                            destination.file_name().map(|n| n.to_owned()),
+                        ) else {
+                            return false;
+                        };
+                        *destination = dir.join(&name);
+                        (Some(name.to_string_lossy().into_owned()), None)
+                    }
+                    DownloadEvent::Finished { success, .. } => (None, Some(success)),
+                    _ => return true,
+                };
+                let _ = saver.emit(
+                    &format!("web-saved:{id}"),
+                    serde_json::json!({ "name": name, "ok": ok }),
+                );
+                true
+            })
             // A page that rendered is the only proof that beats a preflight. WebKit
             // finishes no navigation it refused a certificate for, so this arriving
             // means the tab is fine whatever `web_check` would have predicted.
@@ -170,6 +196,7 @@ pub async fn open_web_view(
             let _ = tx.send(
                 w.add_child(b, at, size)
                     .map(|v| {
+                        let _ = v.with_webview(|p| crate::webpage::hook(p.inner()));
                         // The extension learns of a tab through its WKWebView, which
                         // only `with_webview` hands out.
                         let _ = v.with_webview(move |p| crate::webext::open_tab(id, p.inner()));
@@ -188,9 +215,13 @@ pub async fn open_web_view(
         return Ok(url);
     }
 
-    window
+    let view = window
         .add_child(build(), at, size)
         .map_err(|e| format!("\"{resolved}\": {e}"))?;
+    #[cfg(target_os = "macos")]
+    let _ = view.with_webview(|p| crate::webpage::hook(p.inner()));
+    #[cfg(not(target_os = "macos"))]
+    let _ = view;
     Ok(url)
 }
 
@@ -250,6 +281,16 @@ pub fn reload_web_view(app: tauri::AppHandle, id: u32) -> Result<(), String> {
         Some(w) => w.reload().map_err(|e| e.to_string()),
         None => Ok(()),
     }
+}
+
+/// The folder a web tab's downloads land in. Fixed, so nothing a page said is opened.
+#[tauri::command]
+pub fn show_downloads() -> Result<(), String> {
+    os_open(
+        dirs::download_dir()
+            .ok_or("no downloads folder")?
+            .as_os_str(),
+    )
 }
 
 /// Why a blank tab is blank. Takes a url rather than a device because the one worth
@@ -585,11 +626,17 @@ fn peer_cert(url: &str) -> Result<(String, Vec<u8>, bool), String> {
         .ok_or_else(|| format!("{host}:{port}: no address for that host"))?;
     let stream = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(10))
         .map_err(|e| format!("{host}:{port}: {e}"))?;
+    // A device that takes the connection and never answers would hold the question for good.
+    let patience = Some(std::time::Duration::from_secs(15));
+    stream
+        .set_read_timeout(patience)
+        .and_then(|_| stream.set_write_timeout(patience))
+        .map_err(|e| e.to_string())?;
 
     let config = rustls::client::ClientConfig::builder()
         .dangerous()
         .with_custom_certificate_verifier(std::sync::Arc::new(
-            crate::rdp_session::verifier::AcceptAny,
+            crate::rdp_session::verifier::AnyIssuer { proven: false },
         ))
         .with_no_client_auth();
     let name = host
@@ -683,13 +730,20 @@ pub async fn web_cert(url: String) -> Result<serde_json::Value, String> {
 }
 
 /// Trust a device's certificate on this machine, so the webview will load its page.
+/// `fingerprint` is the one the user was shown: it is fetched again here, and whatever
+/// else answers this time is not what they said yes to.
 #[tauri::command]
-pub async fn web_trust_cert(url: String) -> Result<(), String> {
+pub async fn web_trust_cert(url: String, fingerprint: String) -> Result<(), String> {
     if !is_web_url(&url) {
         return Err(NOT_WEB.into());
     }
     blocking(move || {
-        let (host, der, _) = peer_cert(&url)?;
+        let (host, der, ca) = peer_cert(&url)?;
+        if cert_facts(&der, ca)?.fingerprint != fingerprint {
+            return Err(format!(
+                "\"{host}\" is serving a different certificate than the one shown - nothing was trusted"
+            ));
+        }
         trust_cert(&host, &der)?;
         // Our own check still refuses a mismatched name, so record the waiver too or
         // the panel comes straight back for a page that now loads.

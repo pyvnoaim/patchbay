@@ -861,7 +861,8 @@ function hostKeyRow(j) {
   const said = k.team.length
     ? `<span class="d-print">${esc(k.team[0])}<span class="d-from" data-tip="Recorded beside the shared list: ssh checks against it for everyone">team</span></span>${
         k.differs
-          ? `<span class="d-warn">This machine has a different key for it. One of the two is not the machine the other saw.</span>`
+          ? `<span class="d-warn">This machine has a different key for it. One of the two is not the machine the other saw.</span>
+             <button class="ghost" data-act="rekey" data-tip="For a server that was reinstalled">${icon("rotate-cw")}Replace the team's key</button>`
           : ""
       }`
     : `<span class="d-dim">Only this machine has seen its key.</span>
@@ -1427,9 +1428,9 @@ async function openWeb(name) {
 }
 
 // In a tab. The context menu still offers the handoff to the system client.
-async function openRdp(name) {
+async function openRdp(name, asking = null) {
   used(name);
-  await openRdpSession(name);
+  await openRdpSession(name, asking);
   await refreshTunnels();
 }
 

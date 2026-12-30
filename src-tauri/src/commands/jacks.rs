@@ -436,15 +436,17 @@ pub async fn share_host_key(name: String) -> Result<usize, String> {
     blocking(move || hostkeys::share(&key_host(&name)?)).await
 }
 
+/// The team's key for a device taken out, and the one this machine has put in its place.
+#[tauri::command]
+pub async fn replace_host_key(name: String, seen: hostkeys::Known) -> Result<(), String> {
+    blocking(move || hostkeys::replace(&key_host(&name)?, &seen)).await
+}
+
 /// Which team devices this window has a session on. Sent again on a timer: the file's
 /// age is the heartbeat. Async for the share's sake, like everything that touches it.
 #[tauri::command]
 pub async fn presence_set(names: Vec<String>) -> Result<(), String> {
-    blocking(move || {
-        presence::set(&names);
-        Ok(())
-    })
-    .await
+    blocking(move || presence::set(&names)).await
 }
 
 #[tauri::command]
@@ -509,7 +511,13 @@ pub async fn save_jack(
                 free_in(b, k)?;
             }
         }
+        let old = key.clone();
         let key = config::save_jack_at(&file, key, jack)?;
+        if let (Some("team"), Some(old)) = (was, old.filter(|o| *o != key)) {
+            // Quiet: the rename has been written, and reported as failed it would be
+            // saved a second time.
+            let _ = config::repoint_at(&patchbay::config_path(), &old, &key);
+        }
         match (was, to) {
             (Some(a), Some(b)) if a != b => move_between(a, &key),
             _ => Ok(()),
@@ -560,11 +568,7 @@ fn move_between(from: &str, key: &str) -> Result<(), String> {
         return config::move_jack_at(&own, &team, key);
     }
     // Leaving the team's list: nothing still in it may depend on this one.
-    let theirs = patchbay::load(&team)?;
-    if let Some((other, _)) = theirs
-        .iter()
-        .find(|(k, j)| *k != key && j.jump.as_deref() == Some(key))
-    {
+    if let Some(other) = config::behind(&team, key)? {
         return Err(format!(
             "\"{other}\" in the team list jumps through \"{key}\", so it has to stay there"
         ));
@@ -589,6 +593,17 @@ pub async fn delete_jack(name: String, stamp: Option<String>) -> Result<Gone, St
     blocking(move || {
         let pin = load_jacks().ok().and_then(|j| rdp_pin(&j, &name).ok());
         let (file, key) = file_for(&name)?;
+        // One of yours behind a team device counts too, unless yours is what it means.
+        let own = patchbay::config_path();
+        let mut other = config::behind(&file, &key)?;
+        if other.is_none() && own != file && !patchbay::load(&own)?.contains_key(&key) {
+            other = config::behind(&own, &key)?;
+        }
+        if let Some(other) = other {
+            return Err(format!(
+                "\"{other}\" jumps through \"{key}\" - give it another way in first"
+            ));
+        }
         let removed = config::delete_jack_at(&file, &key, stamp.as_deref())?;
         // Its remembered password goes with it, unless another device is the same desktop.
         // ponytail: an Undo brings the device back without it; it is asked for once more.
@@ -615,10 +630,14 @@ pub async fn restore_jack(removed: Gone) -> Result<(), String> {
 
 /// A drag into a folder, or "Move to…": only the folders list is written.
 #[tauri::command]
-pub async fn set_folders(name: String, folders: Vec<String>) -> Result<(), String> {
+pub async fn set_folders(
+    name: String,
+    folders: Vec<String>,
+    stamp: Option<String>,
+) -> Result<(), String> {
     blocking(move || {
         let (file, key) = file_for(&name)?;
-        config::set_folders_at(&file, &key, &folders)
+        config::set_folders_at(&file, &key, &folders, stamp.as_deref())
     })
     .await
 }

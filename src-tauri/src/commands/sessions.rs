@@ -63,7 +63,16 @@ pub async fn open_session(
     let log = config::load_settings()
         .log_sessions
         .then(|| log_path(resolved.as_deref().unwrap_or(&name)));
-    sessions.open(out, id, "ssh", &spawned, cols.max(2), rows.max(2), log)?;
+    sessions.open(
+        out,
+        id,
+        "ssh",
+        &spawned,
+        cols.max(2),
+        rows.max(2),
+        log,
+        None,
+    )?;
     Ok(terminal::command_line(&args))
 }
 
@@ -132,7 +141,16 @@ pub async fn open_line(
     let log = config::load_settings()
         .log_sessions
         .then(|| log_path(&resolved));
-    sessions.open(out, id, &program, &args, cols.max(2), rows.max(2), log)?;
+    sessions.open(
+        out,
+        id,
+        &program,
+        &args,
+        cols.max(2),
+        rows.max(2),
+        log,
+        None,
+    )?;
     Ok(terminal::command_line_of(&program, &args))
 }
 
@@ -150,7 +168,16 @@ pub async fn open_local(
     let log = config::load_settings()
         .log_sessions
         .then(|| log_path("local"));
-    sessions.open(out, id, &program, &args, cols.max(2), rows.max(2), log)?;
+    sessions.open(
+        out,
+        id,
+        &program,
+        &args,
+        cols.max(2),
+        rows.max(2),
+        log,
+        terminal::lang(),
+    )?;
     Ok(terminal::command_line_of(&program, &args))
 }
 
@@ -169,7 +196,16 @@ pub async fn open_task(
     let jacks = load_jacks()?;
     let resolved = patchbay::resolve(&name, &jacks)?;
     let (program, args) = patchbay::task_argv(&task, &resolved, &jacks)?;
-    sessions.open(out, id, &program, &args, cols.max(2), rows.max(2), None)?;
+    sessions.open(
+        out,
+        id,
+        &program,
+        &args,
+        cols.max(2),
+        rows.max(2),
+        None,
+        None,
+    )?;
     Ok(terminal::command_line_of(&program, &args))
 }
 
@@ -202,7 +238,16 @@ pub async fn open_master(
         spawned.extend(sftp::mux(&sftp::control_path(&resolved)));
         spawned.extend(crate::hostkeys::opts(&resolved, &jacks));
         spawned.extend(args);
-        sessions.open(out, id, "ssh", &spawned, cols.max(2), rows.max(2), None)
+        sessions.open(
+            out,
+            id,
+            "ssh",
+            &spawned,
+            cols.max(2),
+            rows.max(2),
+            None,
+            None,
+        )
     }
 }
 
@@ -213,6 +258,12 @@ pub fn write_session(
     data: String,
 ) -> Result<(), String> {
     sessions.write(id, &data)
+}
+
+/// The window has drawn this much more of a session's output; see `pty::AHEAD`.
+#[tauri::command]
+pub fn seen_session(sessions: tauri::State<'_, pty::Shared>, id: u32, bytes: usize) {
+    sessions.seen(id, bytes);
 }
 
 #[tauri::command]

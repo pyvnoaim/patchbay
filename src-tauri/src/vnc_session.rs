@@ -536,6 +536,8 @@ fn keysym(scancode: u16, key: Option<&str>) -> Option<u32> {
         0xe053 => 0xffff,                                   // Delete
         0xe05b => 0xffeb,                                   // Super_L
         0xe05c => 0xffec,                                   // Super_R
+        0xe037 => 0xff61,                                   // Print
+        0xe05d => 0xff67,                                   // Menu
         _ => char_sym(us_char(scancode)?),
     })
 }

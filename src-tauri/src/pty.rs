@@ -5,11 +5,16 @@
 //! Output crosses as raw bytes on a `Channel`, the exit code last on the same one so it
 //! can't overtake the output. Bytes because a UTF-8 sequence straddles reads and only
 //! xterm's decoder sees both halves.
+//!
+//! Closing a session hangs up on the program by signal. Closing our end of the pty is not
+//! enough, since the reader holds a copy of it for as long as the program runs, and
+//! portable-pty's own writer must not be used on unix: dropped, it types Enter and ^D,
+//! which ran whatever stood at the prompt of a tab being closed.
 
-use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use portable_pty::{ChildKiller, CommandBuilder, NativePtySystem, PtySize, PtySystem};
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 /// The most one message to the window carries; a backlog past it goes as several.
@@ -17,9 +22,80 @@ const BATCH: usize = 256 * 1024;
 /// The least time between two messages while output keeps coming.
 const GAP: std::time::Duration = std::time::Duration::from_millis(4);
 
+/// The most output on its way to the window before the program is made to wait, as any
+/// terminal makes it: the window draws slower than `yes` prints, and the difference was
+/// memory. Well over what the window counts up before it answers (`ptyChannel`).
+const AHEAD: usize = 4 * 1024 * 1024;
+
 pub struct Session {
-    writer: Box<dyn Write + Send>,
+    /// To a thread of its own: a write blocks for as long as the program isn't reading,
+    /// and the command that sends one runs on the window's main thread.
+    input: std::sync::mpsc::Sender<Vec<u8>>,
     master: Box<dyn portable_pty::MasterPty + Send>,
+    flow: Arc<Flow>,
+    killer: Killer,
+}
+
+/// Empty once the program has gone: its pid may be somebody else's by then.
+type Killer = Arc<Mutex<Option<Box<dyn ChildKiller + Send + Sync>>>>;
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(mut k) = self.killer.lock().unwrap().take() {
+            let _ = k.kill();
+        }
+        self.flow.close();
+    }
+}
+
+/// How much output the window has been sent and not yet drawn.
+#[derive(Default)]
+struct Flow {
+    /// Bytes undrawn, and whether the session was closed.
+    state: Mutex<(usize, bool)>,
+    moved: Condvar,
+}
+
+impl Flow {
+    /// Wait for room, then count `n` more. False once nobody is left to draw it.
+    fn send(&self, n: usize) -> bool {
+        let mut s = self
+            .moved
+            .wait_while(self.state.lock().unwrap(), |s| s.0 >= AHEAD && !s.1)
+            .unwrap();
+        s.0 += n;
+        !s.1
+    }
+
+    fn seen(&self, n: usize) {
+        let mut s = self.state.lock().unwrap();
+        s.0 = s.0.saturating_sub(n);
+        self.moved.notify_all();
+    }
+
+    fn close(&self) {
+        self.state.lock().unwrap().1 = true;
+        self.moved.notify_all();
+    }
+}
+
+/// Our own copy of the pty to write to, see the header.
+#[cfg(unix)]
+fn writer(master: &dyn portable_pty::MasterPty) -> Result<Box<dyn Write + Send>, String> {
+    use std::os::fd::BorrowedFd;
+    let fd = master.as_raw_fd().ok_or("the pty has no descriptor")?;
+    // SAFETY: `master` is borrowed for the whole call and owns the descriptor.
+    let own = unsafe { BorrowedFd::borrow_raw(fd) }
+        .try_clone_to_owned()
+        .map_err(|e| format!("could not write to the pty: {e}"))?;
+    Ok(Box::new(std::fs::File::from(own)))
+}
+
+#[cfg(not(unix))]
+fn writer(master: &dyn portable_pty::MasterPty) -> Result<Box<dyn Write + Send>, String> {
+    master
+        .take_writer()
+        .map_err(|e| format!("could not write to the pty: {e}"))
 }
 
 /// Spawn `program` on a pty, pump its output to `on_data` until it closes, then hand
@@ -35,6 +111,7 @@ pub fn spawn(
     args: &[String],
     cols: u16,
     rows: u16,
+    lang: Option<&str>,
     on_data: impl Fn(Vec<u8>) + Send + 'static,
     on_exit: impl FnOnce(u32) + Send + 'static,
 ) -> Result<Session, String> {
@@ -56,6 +133,9 @@ pub fn spawn(
     }
     // Without this ssh assumes a dumb terminal and full-screen programs misbehave.
     cmd.env("TERM", "xterm-256color");
+    if let Some(lang) = lang {
+        cmd.env("LANG", lang);
+    }
 
     let mut child = pair
         .slave
@@ -68,12 +148,27 @@ pub fn spawn(
         .master
         .try_clone_reader()
         .map_err(|e| format!("could not read the pty: {e}"))?;
-    let writer = pair
-        .master
-        .take_writer()
-        .map_err(|e| format!("could not write to the pty: {e}"))?;
+    let mut writer = writer(&*pair.master)?;
+    let killer: Killer = Arc::new(Mutex::new(Some(child.clone_killer())));
+    let gone = Arc::clone(&killer);
+    let flow = Arc::new(Flow::default());
+    let room = Arc::clone(&flow);
 
-    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (input, typed) = std::sync::mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        for data in typed {
+            if writer
+                .write_all(&data)
+                .and_then(|_| writer.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    // Bounded, or a program that is made to wait only fills this instead.
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(64);
     let read = std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
         loop {
@@ -86,6 +181,8 @@ pub fn spawn(
                 }
             }
         }
+        // Before it is waited for, which is what frees the pid.
+        gone.lock().unwrap().take();
         child.wait().map(|s| s.exit_code()).unwrap_or(1)
     });
     std::thread::spawn(move || {
@@ -98,15 +195,19 @@ pub fn spawn(
                     Err(_) => break,
                 }
             }
-            on_data(batch);
+            if room.send(batch.len()) {
+                on_data(batch);
+            }
             due = std::time::Instant::now() + GAP;
         }
         on_exit(read.join().unwrap_or(1));
     });
 
     Ok(Session {
-        writer,
+        input,
         master: pair.master,
+        flow,
+        killer,
     })
 }
 
@@ -135,7 +236,8 @@ pub struct Sessions(Mutex<HashMap<u32, Session>>);
 impl Sessions {
     /// Output goes down `out` as raw bytes, then the exit status as a number: one
     /// channel, so the status can't overtake the last of the output.
-    /// `log` appends the same bytes to a file, when session logging is turned on.
+    /// `log` appends the same bytes to a file, when session logging is turned on, and
+    /// `lang` is the program's `LANG` where this app's own won't do.
     pub fn open(
         &self,
         out: Channel<InvokeResponseBody>,
@@ -145,6 +247,7 @@ impl Sessions {
         cols: u16,
         rows: u16,
         log: Option<std::path::PathBuf>,
+        lang: Option<String>,
     ) -> Result<(), String> {
         let exit = out.clone();
         let log_file = log.and_then(|path| {
@@ -159,6 +262,7 @@ impl Sessions {
             args,
             cols,
             rows,
+            lang.as_deref(),
             move |chunk| {
                 if let Some(f) = &log_file {
                     let _ = f.lock().unwrap().write_all(&chunk);
@@ -174,12 +278,17 @@ impl Sessions {
     }
 
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
-        let mut map = self.0.lock().unwrap();
-        let s = map.get_mut(&id).ok_or("that session is already closed")?;
-        s.writer
-            .write_all(data.as_bytes())
-            .and_then(|_| s.writer.flush())
-            .map_err(|e| e.to_string())
+        let map = self.0.lock().unwrap();
+        map.get(&id)
+            .and_then(|s| s.input.send(data.as_bytes().to_vec()).ok())
+            .ok_or_else(|| "that session is already closed".into())
+    }
+
+    /// The window drew `bytes` more of the output.
+    pub fn seen(&self, id: u32, bytes: usize) {
+        if let Some(s) = self.0.lock().unwrap().get(&id) {
+            s.flow.seen(bytes);
+        }
     }
 
     pub fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
@@ -195,7 +304,7 @@ impl Sessions {
             .map_err(|e| e.to_string())
     }
 
-    /// Dropping the session closes the master fd, which hangs up ssh.
+    /// Dropping the session hangs up on the program.
     pub fn close(&self, id: u32) {
         self.0.lock().unwrap().remove(&id);
     }
@@ -218,6 +327,7 @@ mod tests {
             &["patchbay-pty-works".to_string()],
             80,
             24,
+            None,
             move |chunk| {
                 let _ = tx.send(chunk);
             },
@@ -243,6 +353,7 @@ mod tests {
             &[],
             80,
             24,
+            None,
             move |c| {
                 let _ = tx.send(c);
             },
@@ -277,6 +388,7 @@ mod tests {
             ],
             80,
             24,
+            None,
             move |c| {
                 let _ = tx.send(c);
             },
@@ -300,6 +412,7 @@ mod tests {
             &["1".into(), "100000".into()],
             80,
             24,
+            None,
             move |c: Vec<u8>| {
                 let _ = tx.send(c.len());
             },
@@ -312,6 +425,93 @@ mod tests {
         let sizes: Vec<usize> = rx.try_iter().collect();
         assert!(sizes.iter().sum::<usize>() > 500_000);
         assert!(sizes.len() < 1000, "{} messages", sizes.len());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_a_session_ends_it_and_types_nothing() {
+        let file = std::env::temp_dir().join(format!("patchbay-close-{}", std::process::id()));
+        let (tx, rx) = channel();
+        let (etx, erx) = channel();
+        // Raw, as ssh has it: ^D is a character and ends nothing by itself.
+        let s = spawn(
+            "sh",
+            &[
+                "-c".into(),
+                format!(
+                    "stty raw -echo; echo ready; exec cat > '{}'",
+                    file.display()
+                ),
+            ],
+            80,
+            24,
+            None,
+            move |c| {
+                let _ = tx.send(c);
+            },
+            move |code| {
+                let _ = etx.send(code);
+            },
+        )
+        .unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        s.input.send(b"reboot".to_vec()).unwrap();
+        let read = || std::fs::read(&file).unwrap_or_default();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while read().is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        drop(s);
+        erx.recv_timeout(Duration::from_secs(5))
+            .expect("it outlived its tab");
+        assert_eq!(String::from_utf8_lossy(&read()), "reboot");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_waits_for_a_window_that_is_behind() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let sent = Arc::new(AtomicUsize::new(0));
+        let (etx, erx) = channel();
+        let s = spawn(
+            "yes",
+            &[],
+            80,
+            24,
+            None,
+            {
+                let sent = Arc::clone(&sent);
+                move |c: Vec<u8>| {
+                    sent.fetch_add(c.len(), Ordering::Relaxed);
+                }
+            },
+            move |code| {
+                let _ = etx.send(code);
+            },
+        )
+        .unwrap();
+        // Settled: the same count twice, a while apart.
+        let settled = || {
+            let mut last = usize::MAX;
+            for _ in 0..100 {
+                let now = sent.load(Ordering::Relaxed);
+                if now == last && now >= AHEAD {
+                    return now;
+                }
+                last = now;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            panic!("never stopped at {last}");
+        };
+        let first = settled();
+        assert!(first < AHEAD + 2 * BATCH, "{first} went out unseen");
+        s.flow.seen(first);
+        assert!(settled() > first, "it never went on");
+        // Closed while it waits, it still ends.
+        drop(s);
+        erx.recv_timeout(Duration::from_secs(5))
+            .expect("it outlived its tab");
     }
 
     #[test]

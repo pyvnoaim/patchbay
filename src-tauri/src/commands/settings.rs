@@ -189,29 +189,39 @@ pub fn config_path() -> Paths {
 /// "replace" a list that is only going to be read. Returns `None` when the panel is
 /// cancelled, which is an answer rather than a failure.
 ///
-/// The blocking pickers must not run on the main thread, and a command doesn't: it is
-/// the runtime's, which is exactly what this needs.
+/// Opened on the main thread, as the OS wants, and waited for off it.
 #[tauri::command]
 pub async fn pick_list_file(app: tauri::AppHandle, folder: bool) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt as _;
-    blocking(move || {
-        let panel = app.dialog().file();
-        let picked = if folder {
-            panel
-                .set_title("Choose a folder for the new list")
-                .blocking_pick_folder()
-                .and_then(|p| p.into_path().ok())
-                .map(|p| p.join("patchbay.toml"))
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let panel = rfd::AsyncFileDialog::new();
+        let _ = tx.send(if folder {
+            tauri::async_runtime::spawn(
+                panel
+                    .set_title("Choose a folder for the new list")
+                    .pick_folder(),
+            )
         } else {
-            panel
-                .add_filter("patchbay list", &["toml"])
-                .set_title("Choose a shared list")
-                .blocking_pick_file()
-                .and_then(|p| p.into_path().ok())
-        };
-        Ok(picked.map(|p| p.display().to_string()))
+            tauri::async_runtime::spawn(
+                panel
+                    .add_filter("patchbay list", &["toml"])
+                    .set_title("Choose a shared list")
+                    .pick_file(),
+            )
+        });
     })
-    .await
+    .map_err(|e| e.to_string())?;
+    let open = blocking(move || rx.recv().map_err(|e| e.to_string())).await?;
+    let picked = open.await.map_err(|e| e.to_string())?;
+    Ok(picked.map(|p| {
+        let p = p.path();
+        match folder {
+            true => p.join("patchbay.toml"),
+            false => p.to_path_buf(),
+        }
+        .display()
+        .to_string()
+    }))
 }
 
 /// Opens the list, which is what "the config" means to someone editing devices by

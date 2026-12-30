@@ -44,7 +44,7 @@ pub mod settings;
 pub mod web;
 
 use crate::patchbay;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Where the team's list is read and written: the shared list, or the own config when
 /// there is none. A shared list that is not there is an error, never an empty list and
@@ -172,6 +172,40 @@ pub fn os_open(arg: &std::ffi::OsStr) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("could not open {}: {e}", arg.to_string_lossy()))?;
     Ok(())
+}
+
+/// Open a file in the text editor, whatever its name says it is.
+pub fn text_open(path: &Path) -> Result<(), String> {
+    use std::process::Command;
+    let failed = |e: std::io::Error| format!("could not open {}: {e}", path.display());
+    if cfg!(target_os = "macos") {
+        return Command::new("open")
+            .arg("-t")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(failed);
+    }
+    if cfg!(windows) {
+        return Command::new("notepad")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(failed);
+    }
+    // xdg-open goes by the file's type, so the editor has to be asked for by name.
+    let editor = Command::new("xdg-mime")
+        .args(["query", "default", "text/plain"])
+        .output()
+        .map_err(failed)?;
+    let editor = String::from_utf8_lossy(&editor.stdout).trim().to_string();
+    match Command::new("gtk-launch").arg(&editor).arg(path).status() {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err(format!(
+            "no text editor would open, the copy is at {}",
+            path.display()
+        )),
+    }
 }
 
 /// Run blocking work off the async runtime and flatten the join error into ours.

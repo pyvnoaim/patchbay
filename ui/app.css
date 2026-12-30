@@ -326,8 +326,9 @@ body:not([data-os="macos"]) .tabs {
 .tab .lbl {
   min-width: 0;
 }
+/* The same gap to the tab's edge at the side as above and below. */
 .tab .x {
-  margin-right: -3px;
+  margin-right: -6px;
 }
 .tab:hover {
   background: var(--row-hover);
@@ -355,9 +356,28 @@ body:not([data-os="macos"]) .tabs {
 }
 .tab .x {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
   opacity: 0.45;
   border-radius: var(--r-sm);
-  padding: 1px;
+}
+/* Clickable for the whole height of the tab and up to the next one: a near miss
+   would otherwise pick the tab. */
+.tab .x,
+.tab .bmute {
+  position: relative;
+}
+.tab .x::after,
+.tab .bmute::after {
+  content: "";
+  position: absolute;
+  inset: -4px -1px;
+}
+.tab .x:last-child::after {
+  right: -4px;
 }
 .tab .x:hover {
   opacity: 1;
@@ -369,8 +389,8 @@ body:not([data-os="macos"]) .tabs {
   animation: dot-wait 0.9s ease-in-out infinite;
 }
 .tab .x .i {
-  width: 11px;
-  height: 11px;
+  width: 13px;
+  height: 13px;
 }
 /* Bitwarden's count of logins for the page. */
 .tab .x[data-bw] b {
@@ -407,8 +427,11 @@ body:not([data-os="macos"]) .tabs {
 .tab .bmute {
   display: flex;
   align-items: center;
-  padding: 2px;
-  margin-right: -2px;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-right: -6px;
   border: 0;
   background: none;
   border-radius: var(--r-sm);
@@ -421,8 +444,8 @@ body:not([data-os="macos"]) .tabs {
   background: var(--row-hover);
 }
 .tab .bmute .i {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
 }
 .tab .bmute[aria-pressed="true"] {
   opacity: 1;

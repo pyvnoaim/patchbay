@@ -19,7 +19,7 @@
 //! only the cue, and the files are asked before anything is offered, because that text
 //! could be anything the far end printed.
 
-use crate::patchbay;
+use crate::{config, patchbay};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -214,7 +214,7 @@ fn prints(host: &str, file: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Known {
     /// What this machine's own `known_hosts` has for it.
     mine: Vec<String>,
@@ -235,18 +235,12 @@ pub fn known(host: &str) -> Known {
     }
 }
 
-/// Put what this machine knows about a host into the team's file. Only ever into a
-/// folder that is there: a missing one is a share that is away.
-pub fn share(host: &str) -> Result<usize, String> {
-    let file = shared().ok_or("there is no shared list to keep host keys beside")?;
-    if !file.parent().is_some_and(std::path::Path::is_dir) {
-        return Err(format!("{}: that folder is not there", file.display()));
-    }
-    let own = own_file().ok_or("no ~/.ssh on this machine")?;
+/// This machine's keys for a host, as lines for the team's file.
+fn own_lines(host: &str, own: &std::path::Path) -> Vec<String> {
     // As stored, the first field may be hashed; the key is what is taken, under the
     // name. A marked line is not a key this machine trusts for the host: `@revoked` is
     // the opposite, and `@cert-authority` is a signer.
-    let lines: Vec<String> = found(host, &own, false)
+    found(host, own, false)
         .iter()
         .filter(|l| !l.trim_start().starts_with('@'))
         .filter_map(|l| {
@@ -256,32 +250,63 @@ pub fn share(host: &str) -> Result<usize, String> {
                 .position(|x| ["ssh-", "ecdsa-", "sk-"].iter().any(|p| x.starts_with(p)))?;
             Some(format!("{host} {} {}", f[at], f.get(at + 1)?))
         })
-        .collect();
+        .collect()
+}
+
+/// A file that is there and won't read is not an empty one: writing over it would take
+/// everyone's keys with it.
+fn read(file: &std::path::Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", file.display())),
+    }
+}
+
+/// The shared file without what it says about `host`. A line that isn't a plain one was
+/// never believed, and is left as written.
+fn without(had: &str, host: &str) -> String {
+    had.split_inclusive('\n')
+        .filter(|l| plain_line(l).is_none_or(|l| l.split(' ').next() != Some(host)))
+        .collect()
+}
+
+/// For a machine that was installed again: `share` refuses a second key, and rightly,
+/// but the old one then stops every colleague who hasn't met the new one. Every kind of
+/// key goes, since they were all made anew. With none on this machine yet, which is how
+/// it is for whoever the old key turned away, the next connect asks as a first one does.
+/// `seen` is what the person said yes to, and anything else is refused.
+pub fn replace(host: &str, seen: &Known) -> Result<(), String> {
+    let now = known(host);
+    if (&now.mine, &now.team) != (&seen.mine, &seen.team) {
+        return Err(format!(
+            "the keys for \"{host}\" changed while you were looking - nothing was written"
+        ));
+    }
+    let file = shared().ok_or("there is no shared list to keep host keys beside")?;
+    let had = read(&file)?.ok_or("the team has no host keys yet")?;
+    let lines = own_file().map(|f| own_lines(host, &f)).unwrap_or_default();
+    let next = merged(&without(&had, host), host, &lines)?;
+    config::swap(&file, Some(&had), &next, || {})
+}
+
+/// Put what this machine knows about a host into the team's file. Only ever into a
+/// folder that is there: a missing one is a share that is away.
+pub fn share(host: &str) -> Result<usize, String> {
+    let file = shared().ok_or("there is no shared list to keep host keys beside")?;
+    if !file.parent().is_some_and(std::path::Path::is_dir) {
+        return Err(format!("{}: that folder is not there", file.display()));
+    }
+    let own = own_file().ok_or("no ~/.ssh on this machine")?;
+    let lines = own_lines(host, &own);
     if lines.is_empty() {
         return Err(format!(
             "this machine has no key for \"{host}\" yet - connect to it once first"
         ));
     }
-    // A file that is there and won't read is not an empty one: writing over it would
-    // take everyone's keys with it.
-    let read = || match std::fs::read_to_string(&file) {
-        Ok(s) => Ok(s),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(format!("{}: {e}", file.display())),
-    };
-    let had = read()?;
-    let next = merged(&had, host, &lines)?;
-    let tmp = file.with_extension(format!("tmp-{}", std::process::id()));
-    std::fs::write(&tmp, &next).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    // The same rule the list's writers keep: nothing over a file that moved since.
-    if read()? != had {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!(
-            "{} changed while you were sharing - nothing was written, try again",
-            file.display()
-        ));
-    }
-    std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let had = read(&file)?;
+    let next = merged(had.as_deref().unwrap_or_default(), host, &lines)?;
+    config::swap(&file, had.as_deref(), &next, || {})?;
     Ok(lines.len())
 }
 
@@ -347,5 +372,18 @@ mod tests {
         assert_eq!(spec("10.0.0.4", None), "10.0.0.4");
         assert_eq!(spec("10.0.0.4", Some(22)), "10.0.0.4");
         assert_eq!(spec("10.0.0.2", Some(2222)), "[10.0.0.2]:2222");
+    }
+
+    #[test]
+    fn a_reinstalled_host_loses_every_old_key_and_nobody_elses() {
+        let key = "AAAAC3NzaC1lZDI1NTE5AAAAIOldOldOldOldOld";
+        let had = format!(
+            "# ours\n10.0.0.4 ssh-ed25519 {key}\n10.0.0.4 ssh-rsa {key}\n\
+             10.0.0.40 ssh-ed25519 {key}\n[10.0.0.4]:2222 ssh-ed25519 {key}\n"
+        );
+        assert_eq!(
+            without(&had, "10.0.0.4"),
+            format!("# ours\n10.0.0.40 ssh-ed25519 {key}\n[10.0.0.4]:2222 ssh-ed25519 {key}\n")
+        );
     }
 }

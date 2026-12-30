@@ -59,6 +59,7 @@ const USED = [
   "radio-tower", // broadcast: input fanning out to every pane
   "square", // the broadcast tab chip's mute state
   "folder-input", // move to folder
+  "link",
   "keyboard", // the shortcuts page
   "key-round", // the Bitwarden key on a web tab, and its settings page
   "power", // wake on lan

@@ -205,19 +205,20 @@ fn write_own(file: &std::path::Path, text: &str) -> std::io::Result<()> {
 /// Say which team devices this copy has a session on, or take the file away when it
 /// has none. From then on a thread here writes it again every minute: a window in the
 /// background has its timers slowed, and a session is just as open behind another app.
-pub fn set(names: &[String]) {
+pub fn set(names: &[String]) -> Result<(), String> {
     let team: Vec<String> = names
         .iter()
         .filter(|n| !n.starts_with(patchbay::MINE))
         .cloned()
         .collect();
     if team.is_empty() {
-        return clear();
+        clear();
+        return Ok(());
     }
-    let Some(dir) = dir() else { return };
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
+    // An error, so the window says it again: a share away for a moment as a session
+    // opened left it unseen until the next tab.
+    let dir = dir().ok_or("the team list is not there")?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     {
         let mut said = SAID.lock().unwrap();
         let had = said.take().map(|(_, h)| h).unwrap_or_default();
@@ -241,6 +242,7 @@ pub fn set(names: &[String]) {
             write_now();
         });
     });
+    Ok(())
 }
 
 /// Called with no sessions left, and on exit so a closed window is not "connected" for

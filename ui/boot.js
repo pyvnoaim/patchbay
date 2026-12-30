@@ -23,6 +23,7 @@ $("viewmode").addEventListener("click", () => {
 });
 // The pane beside a session. The page in a web tab is an OS view sized over its host,
 // so it is placed again once the column has made room.
+$("cadbtn").addEventListener("click", () => sessions.get(activeId)?.ctrlAltDel?.());
 $("details").addEventListener("click", () => {
   detailsOpen = !detailsOpen;
   renderTabs();
@@ -265,6 +266,7 @@ async function detailClick(e) {
     renderDetail();
   }
   if (act === "vouch") await shareHostKey(j);
+  if (act === "rekey") await replaceHostKey(j);
   if (act === "copy") {
     const btn = e.target.closest("[data-act]");
     try {
@@ -611,6 +613,7 @@ async function seePresence() {
     }
     return;
   }
+  tellPresence();
   try {
     const next = new Map();
     for (const p of await invoke("presence")) {

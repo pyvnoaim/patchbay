@@ -1,7 +1,7 @@
 //! The file browser. Every call is its own `sftp` run sharing one ssh session through
 //! multiplexing; see `sftp.rs`.
 
-use super::{blocking, os_open};
+use super::{blocking, text_open};
 use crate::sftp;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -54,6 +54,8 @@ struct Edit {
     name: String,
     dir: String,
     seen: Option<std::time::SystemTime>,
+    /// The last save hasn't arrived, so this copy is the only place it exists.
+    unsent: bool,
 }
 
 type Open = Arc<Mutex<HashMap<PathBuf, Edit>>>;
@@ -79,18 +81,17 @@ impl Edits {
         dir: &str,
     ) -> Result<(), String> {
         use notify::Watcher;
-        // Canonical, because that is how the OS names it back: macOS's temp dir is
-        // `/var/...`, and FSEvents reports `/private/var/...`.
-        let local = local.canonicalize().unwrap_or(local);
-        let seen = modified(&local);
-        self.open.lock().unwrap().insert(
-            local.clone(),
-            Edit {
+        // Only a copy not there yet: `place` has the rest, and its `unsent` must stand.
+        self.open
+            .lock()
+            .unwrap()
+            .entry(local.clone())
+            .or_insert_with(|| Edit {
                 name: name.to_string(),
                 dir: dir.to_string(),
-                seen,
-            },
-        );
+                seen: modified(&local),
+                unsent: false,
+            });
         let mut watcher = self.watcher.lock().unwrap();
         if watcher.is_none() {
             let (open, app) = (self.open.clone(), app.clone());
@@ -114,9 +115,31 @@ impl Edits {
     }
 }
 
-/// "Edit here": download, open with the desktop's default app, and upload on every
-/// save. The far end knows nothing about a file being open, so the copy changing on
-/// disk is the only signal there is. Returns where the copy is.
+/// Put a fresh download where the copy is edited. A copy with a save the device never got
+/// is left alone and opened as it is. Moved into place under the lock, with its mtime
+/// noted, so the watcher doesn't take the download for a save.
+fn place(open: &Open, fresh: &Path, local: &Path) -> Result<(), String> {
+    let mut open = open.lock().unwrap();
+    let edit = open.get_mut(local);
+    let unsent = edit
+        .as_ref()
+        .is_some_and(|e| local.exists() && (e.unsent || e.seen != modified(local)));
+    if unsent {
+        let _ = std::fs::remove_file(fresh);
+        return Ok(());
+    }
+    std::fs::rename(fresh, local).map_err(|e| format!("{}: {e}", local.display()))?;
+    if let Some(e) = edit {
+        e.seen = modified(local);
+        e.unsent = false;
+    }
+    Ok(())
+}
+
+/// "Edit here": download, open in the text editor, and upload on every save. The far end
+/// knows nothing about a file being open, so the copy changing on disk is the only signal
+/// there is. Never the file's own app: for a `.command` or an `.exe` that runs what the
+/// server sent. Returns where the copy is.
 #[tauri::command]
 pub async fn sftp_open(
     app: tauri::AppHandle,
@@ -126,13 +149,26 @@ pub async fn sftp_open(
 ) -> Result<String, String> {
     let dir = remote_dir(&remote);
     let local = blocking({
-        let name = name.clone();
-        move || sftp::get(&name, &remote, &sftp::edit_dir(&name), false)
+        let (name, open) = (name.clone(), edits.open.clone());
+        move || {
+            let home = sftp::edit_dir(&name, &remote);
+            // A folder of its own, so the watcher doesn't see a download being written.
+            let fresh = sftp::get(&name, &remote, &home.join("new"), false)?;
+            // Canonical, because that is how the OS names it back: macOS's temp dir is
+            // `/var/...`, and FSEvents reports `/private/var/...`.
+            let local = home
+                .canonicalize()
+                .unwrap_or(home)
+                .join(remote.rsplit('/').next().unwrap_or_default());
+            place(&open, &fresh, &local)?;
+            Ok(local)
+        }
     })
     .await?;
     edits.watch(&app, local.clone(), &name, &dir)?;
-    os_open(local.as_os_str())?;
-    Ok(local.display().to_string())
+    let shown = local.display().to_string();
+    blocking(move || text_open(&local)).await?;
+    Ok(shown)
 }
 
 fn remote_dir(remote: &str) -> String {
@@ -159,8 +195,8 @@ fn settled(p: &Path, mut last: std::time::SystemTime) -> Option<std::time::Syste
 
 /// A change under a watched folder: upload every open copy it names whose mtime moved.
 /// A folder path (the watcher saying "look again") checks everything in that folder.
-/// Ends a copy when it is gone or an upload is refused, rather than retrying against a
-/// host that just said no. Uploads run here, on the watcher's thread, one at a time.
+/// A copy that is gone is only passed over, since some editors save by moving the old file
+/// away first. A refused upload is tried again at the next save, not before. Uploads run here, on the watcher's thread, one at a time.
 fn on_event(app: &tauri::AppHandle, open: &Open, paths: &[PathBuf]) {
     use tauri::Emitter;
     let hit: Vec<PathBuf> = {
@@ -176,7 +212,6 @@ fn on_event(app: &tauri::AppHandle, open: &Open, paths: &[PathBuf]) {
     };
     for local in hit {
         let Some(now) = modified(&local) else {
-            open.lock().unwrap().remove(&local);
             continue;
         };
         let (name, dir) = {
@@ -190,15 +225,15 @@ fn on_event(app: &tauri::AppHandle, open: &Open, paths: &[PathBuf]) {
         // An editor writing in place fires the first event mid-write. Wait for the mtime
         // to hold still before reading the file, or half of it goes up.
         let Some(now) = settled(&local, now) else {
-            open.lock().unwrap().remove(&local);
             continue;
         };
         if let Some(e) = open.lock().unwrap().get_mut(&local) {
             e.seen = Some(now);
+            e.unsent = true;
         }
         let error = sftp::put(&name, &local, &dir).err();
-        if error.is_some() {
-            open.lock().unwrap().remove(&local);
+        if let Some(e) = open.lock().unwrap().get_mut(&local) {
+            e.unsent = error.is_some();
         }
         let _ = app.emit(
             "sftp:saved",
@@ -221,9 +256,43 @@ fn on_event(app: &tauri::AppHandle, open: &Open, paths: &[PathBuf]) {
 #[tauri::command]
 pub fn open_full_disk_access() -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    return os_open(std::ffi::OsStr::new(
+    return super::os_open(std::ffi::OsStr::new(
         "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
     ));
     #[cfg(not(target_os = "macos"))]
     Err("that setting is a macOS one".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_that_never_arrived_is_not_downloaded_over() {
+        let d = std::env::temp_dir().join(format!("pb-place-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (fresh, local) = (d.join("fresh"), d.join("site.conf"));
+        let open = Open::default();
+        let read = || std::fs::read_to_string(&local).unwrap();
+        std::fs::write(&fresh, "one").unwrap();
+        place(&open, &fresh, &local).unwrap();
+        assert_eq!(read(), "one");
+        open.lock().unwrap().insert(
+            local.clone(),
+            Edit {
+                name: "web".into(),
+                dir: "/etc".into(),
+                seen: modified(&local),
+                unsent: false,
+            },
+        );
+        std::fs::write(&fresh, "two").unwrap();
+        place(&open, &fresh, &local).unwrap();
+        assert_eq!(read(), "two");
+        open.lock().unwrap().get_mut(&local).unwrap().unsent = true;
+        std::fs::write(&fresh, "three").unwrap();
+        place(&open, &fresh, &local).unwrap();
+        assert_eq!(read(), "two");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

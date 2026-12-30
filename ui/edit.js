@@ -203,6 +203,10 @@ document.addEventListener("contextmenu", (e) => {
                 key: ent("rdp"),
                 run: () => openRdp(j.name),
               },
+              // One desktop per device: with it open there is nothing to sign in to.
+              ...([...sessions.values()].some((s) => s.key === `rdp:${j.name}` && !s.dead)
+                ? []
+                : [{ icon: "user", label: "Sign in as…", run: () => openRdp(j.name, {}) }]),
               {
                 icon: "external-link",
                 label: "Remote desktop in system client",
@@ -375,6 +379,9 @@ document.addEventListener("contextmenu", (e) => {
               run: front(() => openLocal(true)),
             },
           ]),
+      ...(onTab.ctrlAltDel && !onTab.dead
+        ? [{ icon: "keyboard", label: "Send Ctrl+Alt+Del", run: front(() => onTab.ctrlAltDel()) }]
+        : []),
       ...(onTab.kind === "web" && !onTab.dead
         ? [{ icon: "rotate-cw", label: "Reload the page", run: () => reloadWeb(onTab.id) }]
         : []),
@@ -400,7 +407,12 @@ document.addEventListener("contextmenu", (e) => {
     return showCtx(e.clientX, e.clientY, entry.name, [
       ...(entry.dir
         ? [{ icon: "folder-open", label: "Open", run: () => listFiles(s, path) }]
-        : [{ icon: "file-pen-line", label: "Edit here", run: () => editFile(s, entry.name) }]),
+        : [
+            ...(entry.link
+              ? [{ icon: "folder-open", label: "Open", run: () => openLink(s, entry) }]
+              : []),
+            { icon: "file-pen-line", label: "Edit here", run: () => editFile(s, entry.name) },
+          ]),
       {
         icon: "download",
         label: entry.dir ? "Download folder" : "Download",
@@ -509,6 +521,8 @@ function ask(
     .join("");
   askInput.placeholder = "";
   if (saved.length) askHint();
+  // Ticked before a refused sign-in stays ticked, on an account not saved yet too.
+  if (remember) $("ask-remember").checked = true;
   $("ask-vault").hidden = user === null || !webextRunning;
   $("ask-vault").innerHTML = `${icon("key-round")}Vault`;
   askErr.hidden = true;
@@ -1082,20 +1096,29 @@ async function removeMarked(js) {
     `\n\n${names}${js.length > 8 ? `, and ${js.length - 8} more` : ""}`;
   if (!(await ask(msg, null, "Delete"))) return;
   // One refusal doesn't abandon the rest; the ones that failed are named.
-  const failed = [];
+  // Round again while any go: a jump host is refused until what is behind it has gone.
+  let left = js;
+  let why = "";
   const removed = [];
-  for (const j of js) {
-    try {
-      removed.push(await invoke("delete_jack", { name: j.name, stamp: j.stamp ?? null }));
-    } catch {
-      failed.push(j.label);
+  for (let before = Infinity; left.length && left.length < before;) {
+    before = left.length;
+    const stuck = [];
+    for (const j of left) {
+      try {
+        removed.push(await invoke("delete_jack", { name: j.name, stamp: j.stamp ?? null }));
+      } catch (e) {
+        stuck.push(j);
+        why = String(e);
+      }
     }
+    left = stuck;
   }
+  const failed = left.map((j) => j.label);
   marked.clear();
   selKey = null;
   await load();
   if (removed.length) offerUndo(removed, failed);
-  else alertish(`could not delete ${failed.join(", ")}`);
+  else alertish(`could not delete ${failed.join(", ")}: ${why}`);
 }
 
 // To the other vault, table and all. One call per device, so a refusal names the one
@@ -1248,10 +1271,11 @@ async function moveJacks(js, to, from = group?.path ?? null, vault = js[0]?.vaul
     ];
     if (next.length === was.length && next.every((f, i) => f === was[i])) continue;
     try {
-      await invoke("set_folders", { name: j.name, folders: next });
+      await invoke("set_folders", { name: j.name, folders: next, stamp: j.stamp ?? null });
       moved++;
     } catch (e) {
       alertish(e);
+      if (!moved && String(e).includes("changed by someone else")) await load();
       break;
     }
   }

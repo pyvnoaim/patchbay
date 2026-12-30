@@ -59,6 +59,31 @@ pub fn login_shell() -> (String, Vec<String>) {
     (shell, vec!["-l".into()])
 }
 
+/// The `LANG` a local shell is started with, where this app has none to hand down: macOS
+/// gives one to Terminal's shells and not to an app opened from Finder, and without it zsh
+/// takes an umlaut for two characters. Only the local shell: ssh would send it along to a
+/// host that may not have that locale.
+pub fn lang() -> Option<String> {
+    let set = |k| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    if !cfg!(target_os = "macos") || ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().any(set) {
+        return None;
+    }
+    let asked = std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", "AppleLocale"])
+        .output()
+        .ok()?;
+    // English in Germany is `en_DE`, which macOS shows but has no locale for.
+    let name = String::from_utf8_lossy(&asked.stdout);
+    let lang = format!(
+        "{}.UTF-8",
+        name.trim().split('@').next().unwrap_or_default()
+    );
+    let known = std::path::Path::new("/usr/share/locale")
+        .join(&lang)
+        .is_dir();
+    Some(if known { lang } else { "en_US.UTF-8".into() })
+}
+
 #[cfg(windows)]
 pub fn login_shell() -> (String, Vec<String>) {
     ("powershell.exe".into(), vec!["-NoLogo".into()])
